@@ -1,0 +1,30 @@
+name: Build Fengnian APK Probe V3
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fengnian-dev
+    paths:
+      - ".github/workflows/build-fengnian-probe-v3.yml"
+      - "patches/**"
+
+permissions:
+  contents: read
+
+jobs:
+  runner-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify build workflow scheduling
+        run: echo "Runner probe succeeded."
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Verify build-shaped job
+        run: |
+          echo "Build-shaped job scheduled."
+          test -d "$ANDROID_HOME"
