@@ -22,3 +22,4 @@ jobs:
           echo "Event: $GITHUB_EVENT_NAME"
           echo "Ref: $GITHUB_REF"
           echo "SHA: $GITHUB_SHA"
+          echo "Smoke workflow registered on default branch."
