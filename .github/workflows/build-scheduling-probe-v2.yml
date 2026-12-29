@@ -1,0 +1,30 @@
+name: Build Scheduling Probe V2
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fengnian-dev
+    paths:
+      - ".github/workflows/build-scheduling-probe-v2.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  runner-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify build workflow scheduling
+        run: echo "Build workflow runner probe succeeded."
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Minimal build-shaped job
+        run: |
+          echo "Second job scheduled."
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          test -d "$ANDROID_HOME"
