@@ -23,10 +23,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Confirm runner, checkout, and Java setup
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+      - name: Confirm runner, checkout, Java, and Gradle setup
         run: |
           echo "GitHub Actions runner allocated successfully."
           java -version
+          gradle --version
           echo "Event: $GITHUB_EVENT_NAME"
           echo "Ref: $GITHUB_REF"
           echo "SHA: $GITHUB_SHA"
