@@ -1,4 +1,4 @@
-name: Build Fengnian APK Probe V9 - Validate Latest Reminder Patch
+name: Build Fengnian APK Probe V9 - Millisecond Expiry Fix
 
 on:
   workflow_dispatch:
