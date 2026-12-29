@@ -1,0 +1,98 @@
+name: Build Fengnian APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fengnian-dev
+    paths:
+      - ".github/workflows/build-fengnian.yml"
+      - "patches/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout customization repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          path: customization
+
+      - name: Checkout upstream source
+        run: |
+          git clone --depth 1 https://github.com/MetaCubeX/ClashMetaForAndroid.git upstream
+          cd upstream
+          git submodule update --init --recursive --force
+          echo "UPSTREAM_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Apply project patches
+        working-directory: upstream
+        run: |
+          if [ -d ../customization/patches ]; then
+            for patch_file in ../customization/patches/*.patch; do
+              [ -f "$patch_file" ] || continue
+              patch --verbose -p1 < "$patch_file"
+            done
+          fi
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+
+      - name: Apply upstream Go patches
+        working-directory: upstream
+        run: |
+          if [ -d .github/patch ]; then
+            for patch_file in .github/patch/*.patch; do
+              [ -f "$patch_file" ] || continue
+              (cd "$(go env GOROOT)" && patch --verbose -p 1 < "$GITHUB_WORKSPACE/upstream/$patch_file")
+            done
+          fi
+
+      - name: Update CA bundle
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ca-certificates
+          sudo update-ca-certificates
+          mkdir -p upstream/core/src/foss/golang/clash/component/ca
+          cp -f /etc/ssl/certs/ca-certificates.crt upstream/core/src/foss/golang/clash/component/ca/ca-certificates.crt
+
+      - name: Configure app identity
+        working-directory: upstream
+        run: |
+          printf '%s\n' \
+            'sdk.dir='"$ANDROID_HOME" \
+            'custom.application.id=com.github.xufengnian2295.clash' \
+            'remove.suffix=true' > local.properties
+
+      - name: Build APK
+        working-directory: upstream
+        run: ./gradlew --no-daemon app:assembleMetaRelease
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClashMetaForFengnian-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            upstream/app/build/outputs/apk/meta/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Record upstream revision
+        if: always()
+        run: echo "Built upstream revision: $UPSTREAM_SHA" >> "$GITHUB_STEP_SUMMARY"
