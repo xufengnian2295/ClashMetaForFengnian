@@ -65,7 +65,9 @@ A client cannot infer the number of devices using the same subscription from its
 
 ## Build and delivery
 
-The upstream README documents a Gradle build using OpenJDK 11, Android SDK, CMake, Go, initialized Git submodules, and `./gradlew app:assembleAlphaRelease`. The upstream repository includes build automation. Our repository is currently a customization workspace, not yet a complete source mirror; do not describe it as buildable until source checkout/submodules and a successful CI artifact are verified.
+The upstream README documents a Gradle build using Java, Android SDK, CMake, Go, initialized Git submodules, and a Gradle assemble task. The upstream CI currently uses Java 21, Go 1.26, initializes submodules, applies its Go toolchain patches, updates the CA bundle, and builds the Meta release variant.
+
+Our repository now contains `.github/workflows/build-fengnian.yml`. It checks out this customization repository, clones the current upstream source and submodules, sets a separate application ID (`com.github.xufengnian2295.clash`), builds `app:assembleMetaRelease`, and uploads APK artifacts. This is an upstream-based build pipeline, not yet a source mirror or a customized app build. The first Actions run has not appeared in the repository's run list yet; do not claim a successful APK until an artifact is produced and checked.
 
 ## Next engineering steps
 
