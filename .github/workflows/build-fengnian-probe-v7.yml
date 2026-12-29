@@ -44,4 +44,4 @@ jobs:
           git diff --check
           echo "Custom patch applied and verified."
 
-# Trigger V7 patch validation.
+# Trigger V7 patch validation after fixing the unified diff.
