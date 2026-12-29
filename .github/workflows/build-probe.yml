@@ -1,0 +1,24 @@
+name: Build Workflow Scheduling Probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fengnian-dev
+    paths:
+      - ".github/workflows/build-probe.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Prove build workflow can schedule a runner
+        run: |
+          echo "Build workflow scheduling works."
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$ANDROID_HOME/platform-tools/adb" version
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --version
