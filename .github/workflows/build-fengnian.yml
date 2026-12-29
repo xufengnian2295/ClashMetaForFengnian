@@ -20,6 +20,7 @@ jobs:
       - name: Checkout customization repository
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.ref }}
           path: customization
 
       - name: Checkout upstream source
