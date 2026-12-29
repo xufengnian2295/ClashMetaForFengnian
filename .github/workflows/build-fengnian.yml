@@ -77,10 +77,11 @@ jobs:
       - name: Configure app identity
         working-directory: upstream
         run: |
-          printf '%s\\n' \\
-            'sdk.dir='"$ANDROID_HOME" \\
-            'custom.application.id=com.github.xufengnian2295.clash' \\
-            'remove.suffix=true' > local.properties
+          cat > local.properties <<EOF
+          sdk.dir=$ANDROID_HOME
+          custom.application.id=com.github.xufengnian2295.clash
+          remove.suffix=true
+          EOF
 
       - name: Build APK
         working-directory: upstream
