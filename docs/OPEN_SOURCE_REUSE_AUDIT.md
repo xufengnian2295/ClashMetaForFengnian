@@ -93,3 +93,12 @@ Added `patches/0001-show-remaining-subscription-traffic.patch` on `fengnian-dev`
 - This is a source patch only. It has not yet been applied by a successful CI build or verified on a device.
 
 The workflow now pins upstream revision `1ab81ff2d57b75358ce18c8eaa179afbbf6428fc` so future builds do not silently drift with upstream main.
+
+
+## 2026-12-29 MetaCubeX Go 1.26 isolated test
+
+- The isolated runner smoke workflow successfully executed `actions/setup-go` with the MetaCubeX custom download base URL.
+- The downloaded toolchain was `go1.26.12 linux/amd64`; installation and caching both succeeded.
+- The smoke job was marked failed only because its assertion compared the exact string `go1.26` against the patch release string `go1.26.12`. This was a test assertion defect, not a toolchain installation failure.
+- Corrected the assertion to accept Go 1.26 patch releases in commit `2b24d1ca3fa83210e7511cd25b846bccdfb25492`. The corrected run has not yet completed.
+- The formal APK workflows still fail before exposing any jobs in the Actions Jobs API. Their scheduling failure remains unresolved; the successful independent build-probe workflow shows runner allocation is available in the repository.
