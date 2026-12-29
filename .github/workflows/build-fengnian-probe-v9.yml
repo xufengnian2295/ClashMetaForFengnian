@@ -110,3 +110,5 @@ jobs:
             echo "Upstream revision: $UPSTREAM_SHA"
             echo "Customization revision: $GITHUB_SHA"
           } >> "$GITHUB_STEP_SUMMARY"
+
+# Re-trigger after registering V9 on both branches.
