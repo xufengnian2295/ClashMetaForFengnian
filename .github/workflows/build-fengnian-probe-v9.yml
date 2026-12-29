@@ -35,10 +35,15 @@ jobs:
         working-directory: upstream
         run: |
           set -euo pipefail
-          patch_file="../customization/patches/0001-show-remaining-subscription-traffic.patch"
+          patch_file="customization/patches/0001-show-remaining-subscription-traffic.patch"
+          test -f "$patch_file"
           patch --verbose --dry-run -p1 < "$patch_file"
           patch --verbose --no-backup-if-mismatch -p1 < "$patch_file"
           git diff --check
+          if find . -name '*.orig' -o -name '*.rej' | grep -q .; then
+            echo "Unexpected patch backup/reject files found."
+            exit 1
+          fi
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -110,5 +115,3 @@ jobs:
             echo "Upstream revision: $UPSTREAM_SHA"
             echo "Customization revision: $GITHUB_SHA"
           } >> "$GITHUB_STEP_SUMMARY"
-
-# Re-trigger after registering V9 on both branches.
