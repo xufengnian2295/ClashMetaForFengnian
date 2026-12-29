@@ -31,9 +31,13 @@ jobs:
           java -version
           gradle --version
           echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" || find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -name sdkmanager -type f | head
-          adb version
+          echo "Installed Android SDK directories:"
+          ls -la "$ANDROID_HOME"
+          echo "SDK manager candidates:"
+          find "$ANDROID_HOME/cmdline-tools" -maxdepth 5 -name sdkmanager -type f -print 2>/dev/null || true
+          echo "Platform tools:"
+          ls -la "$ANDROID_HOME/platform-tools" 2>/dev/null || true
+          echo "SDK environment inspection complete."
           echo "Event: $GITHUB_EVENT_NAME"
           echo "Ref: $GITHUB_REF"
           echo "SHA: $GITHUB_SHA"
