@@ -1,0 +1,20 @@
+name: Runner Timeout Test
+
+on:
+  push:
+    branches:
+      - fengnian-dev
+    paths:
+      - ".github/workflows/runner-timeout-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  timeout-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Confirm timeout support
+        run: echo "A 90-minute job can be scheduled."
