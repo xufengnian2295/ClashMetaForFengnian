@@ -102,3 +102,12 @@ The workflow now pins upstream revision `1ab81ff2d57b75358ce18c8eaa179afbbf6428f
 - The smoke job was marked failed only because its assertion compared the exact string `go1.26` against the patch release string `go1.26.12`. This was a test assertion defect, not a toolchain installation failure.
 - Corrected the assertion to accept Go 1.26 patch releases in commit `2b24d1ca3fa83210e7511cd25b846bccdfb25492`. The corrected run has not yet completed.
 - The formal APK workflows still fail before exposing any jobs in the Actions Jobs API. Their scheduling failure remains unresolved; the successful independent build-probe workflow shows runner allocation is available in the repository.
+
+## 2026-12-29 default-branch workflow synchronization retest
+
+- Synchronized `.github/workflows/build-fengnian.yml`, `build-fengnian-v2.yml`, and `runner-smoke.yml` from `fengnian-dev` to the default branch `main`, so the default branch no longer carries older divergent workflow definitions.
+- Pushed a diagnostic comment-only change to `build-fengnian.yml` on `fengnian-dev` to retest scheduling after synchronization.
+- The resulting formal build runs (including `52508740407` and `52508742257`) still completed with failure and returned zero jobs. Therefore, stale default-branch copies were a real maintenance defect but are not, by themselves, the explanation for the zero-job failure.
+- Added `.github/workflows/build-scheduling-probe-v2.yml` with two minimal jobs and a 90-minute build-shaped job to isolate job-count/timeout behavior. Its run must be checked before drawing a conclusion.
+- The corrected MetaCubeX Go 1.26 smoke run `52508231459` completed successfully.
+- No APK artifact has been produced. Keep the remaining-traffic patch marked as unbuilt and unverified.
