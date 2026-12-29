@@ -25,8 +25,9 @@ jobs:
 
       - name: Checkout upstream source
         run: |
-          git clone --depth 1 https://github.com/MetaCubeX/ClashMetaForAndroid.git upstream
+          git clone https://github.com/MetaCubeX/ClashMetaForAndroid.git upstream
           cd upstream
+          git checkout 1ab81ff2d57b75358ce18c8eaa179afbbf6428fc
           git submodule update --init --recursive --force
           echo "UPSTREAM_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
