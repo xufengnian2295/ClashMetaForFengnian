@@ -1,4 +1,4 @@
-name: Build Fengnian APK Probe V9 - Diagnostics and Reminder Integration
+name: Build Fengnian APK Probe V9 - Validate Latest Reminder Patch
 
 on:
   workflow_dispatch:
