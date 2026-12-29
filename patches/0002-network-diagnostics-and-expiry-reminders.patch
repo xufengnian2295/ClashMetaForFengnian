@@ -229,7 +229,7 @@ diff --git a/design/src/main/res/layout/design_main.xml b/design/src/main/res/la
 +                    android:layout_height="wrap_content"
 +                    android:layout_marginVertical="@dimen/main_label_margin_vertical"
 +                    android:onClick="@{() -> self.request(Request.OpenNetworkDiagnostics)}"
-+                    app:icon="@drawable/ic_baseline_network_check"
++                    app:icon="@drawable/ic_baseline_dns"
 +                    app:text="网络诊断" />
              </LinearLayout>
          </ScrollView>
