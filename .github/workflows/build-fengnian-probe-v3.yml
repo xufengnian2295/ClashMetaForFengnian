@@ -1,4 +1,4 @@
-name: Build Fengnian APK Probe V3
+name: Build Fengnian APK Probe V3 - Patch Validation
 
 on:
   workflow_dispatch:
@@ -24,7 +24,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - name: Verify build-shaped job
+      - name: Checkout customization repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          path: customization
+
+      - name: Checkout upstream source
         run: |
-          echo "Build-shaped job scheduled."
-          test -d "$ANDROID_HOME"
+          git clone https://github.com/MetaCubeX/ClashMetaForAndroid.git upstream
+          cd upstream
+          git checkout 1ab81ff2d57b75358ce18c8eaa179afbbf6428fc
+          git submodule update --init --recursive --force
+
+      - name: Validate and apply project patches
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          patch_file="../customization/patches/0001-show-remaining-subscription-traffic.patch"
+          test -f "$patch_file"
+          echo "Patch bytes: $(wc -c < "$patch_file")"
+          tail -c 1 "$patch_file" | od -An -t x1
+          patch --verbose --dry-run -p1 < "$patch_file"
+          patch --verbose -p1 < "$patch_file"
+          grep -q 'format_remaining_traffic' design/src/main/res/layout/adapter_profile.xml
+          grep -q 'format_remaining_traffic' design/src/main/res/values/strings.xml
+          grep -q '剩余 %s' design/src/main/res/values-zh/strings.xml
+          git diff --check
+          echo "Custom patch applied and verified."
