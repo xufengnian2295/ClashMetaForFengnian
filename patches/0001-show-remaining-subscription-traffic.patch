@@ -1,0 +1,24 @@
+diff --git a/design/src/main/res/layout/adapter_profile.xml b/design/src/main/res/layout/adapter_profile.xml
+--- a/design/src/main/res/layout/adapter_profile.xml
++++ b/design/src/main/res/layout/adapter_profile.xml
+@@ -89,1 +89,8 @@
+             </LinearLayout>
++            <TextView
++                android:textSize="12sp"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:visibility="@{profile.total &lt; 2 ? View.GONE : View.VISIBLE}"
++                android:text="@{@string/format_remaining_traffic(I18nKt.toBytesString(java.lang.Math.max(0L, profile.total - profile.download - profile.upload)))}"
++                android:textAppearance="@style/TextAppearance.MaterialComponents.Body1" />
+diff --git a/design/src/main/res/values/strings.xml b/design/src/main/res/values/strings.xml
+--- a/design/src/main/res/values/strings.xml
++++ b/design/src/main/res/values/strings.xml
+@@ -1,1 +1,2 @@
+ <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="PluralsCandidate">
++    <string name="format_remaining_traffic">%s remaining</string>
+diff --git a/design/src/main/res/values-zh/strings.xml b/design/src/main/res/values-zh/strings.xml
+--- a/design/src/main/res/values-zh/strings.xml
++++ b/design/src/main/res/values-zh/strings.xml
+@@ -2,1 +2,2 @@
+ <resources>
++    <string name="format_remaining_traffic">剩余 %s</string>
