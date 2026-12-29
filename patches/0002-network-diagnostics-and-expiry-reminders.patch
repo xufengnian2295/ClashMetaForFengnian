@@ -238,9 +238,8 @@ diff --git a/app/src/main/java/com/github/kr328/clash/MainActivity.kt b/app/src/
                      }
                  }
 
-@@ -149,2 +149,26 @@ class MainActivity : BaseActivity<MainDesign>() {
-         }
-     }
+@@ -151,1 +151,25 @@ class MainActivity : BaseActivity<MainDesign>() {
+     override fun onCreate(savedInstanceState: Bundle?) {
 +
 +    private suspend fun checkSubscriptionExpiryReminder() {
 +        val profile = withProfile { queryActive() } ?: return
