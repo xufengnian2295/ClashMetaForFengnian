@@ -1,18 +1,16 @@
 diff --git a/design/src/main/res/layout/adapter_profile.xml b/design/src/main/res/layout/adapter_profile.xml
-index 0000000..0000000 100644
 --- a/design/src/main/res/layout/adapter_profile.xml
 +++ b/design/src/main/res/layout/adapter_profile.xml
-@@ -1,4 +1,4 @@
- <?xml version="1.0" encoding="utf-8"?>
- <layout xmlns:android="http://schemas.android.com/apk/res/android">
-@@ -76,6 +76,15 @@
-                 android:textAppearance="@style/TextAppearance.MaterialComponents.Body1" />
+@@ -86,6 +86,15 @@
+                     android:visibility="@{profile.download &lt;2 ? View.GONE : View.VISIBLE}"
+                     android:text='@{profile.total >1 ?I18nKt.toBytesString(profile.total) : ""}'
+                     android:textAppearance="@style/TextAppearance.MaterialComponents.Body1" />
              </LinearLayout>
 +            <TextView
 +                android:textSize="12sp"
 +                android:layout_width="wrap_content"
 +                android:layout_height="wrap_content"
-+                android:visibility="@{profile.total < 2 ? View.GONE : View.VISIBLE}"
++                android:visibility="@{profile.total &lt; 2 ? View.GONE : View.VISIBLE}"
 +                android:text="@{@string/format_remaining_traffic(I18nKt.toBytesString(java.lang.Math.max(0L, profile.total - profile.download - profile.upload)))}"
 +                android:textAppearance="@style/TextAppearance.MaterialComponents.Body1" />
              <TextView
