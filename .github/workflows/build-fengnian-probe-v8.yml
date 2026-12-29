@@ -80,3 +80,5 @@ jobs:
           sudo update-ca-certificates
           mkdir -p upstream/core/src/foss/golang/clash/component/ca
           cp -f /etc/ssl/certs/ca-certificates.crt upstream/core/src/foss/golang/clash/component/ca/ca-certificates.crt
+
+# Trigger toolchain validation.
