@@ -29,6 +29,16 @@ jobs:
           git submodule update --init --recursive --force
           echo "UPSTREAM_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
+      - name: Apply project patches
+        working-directory: upstream
+        run: |
+          if [ -d ../customization/patches ]; then
+            for patch_file in ../customization/patches/*.patch; do
+              [ -f "$patch_file" ] || continue
+              patch --verbose -p1 < "$patch_file"
+            done
+          fi
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
