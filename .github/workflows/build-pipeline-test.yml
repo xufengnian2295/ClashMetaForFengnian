@@ -22,3 +22,4 @@ jobs:
           echo "Pipeline test passed."
           echo "Runner: $RUNNER_NAME"
           echo "OS: $RUNNER_OS"
+          echo "Registered in default branch."
