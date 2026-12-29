@@ -14,6 +14,7 @@ new file mode 100644
 +import android.widget.TextView
 +import androidx.appcompat.app.AppCompatActivity
 +import com.github.kr328.clash.remote.Remote
++import com.github.kr328.clash.design.store.UiStore
 +import kotlinx.coroutines.CoroutineScope
 +import kotlinx.coroutines.Dispatchers
 +import kotlinx.coroutines.SupervisorJob
@@ -59,14 +60,16 @@ new file mode 100644
 +            setOnClickListener { runDiagnostics() }
 +        }
 +        root.addView(runButton)
-+        if (!Remote.broadcasts.clashRunning) {
++        if (!vpnTunnelActive()) {
 +            status.text = "请先启动 Clash，并确认使用 VPN 模式，再开始检测。"
 +            runButton.isEnabled = false
 +        }
 +    }
 +
++    private fun vpnTunnelActive(): Boolean = Remote.broadcasts.clashRunning && UiStore(this).enableVpn
++
 +    private fun runDiagnostics() {
-+        if (!Remote.broadcasts.clashRunning) {
++        if (!vpnTunnelActive()) {
 +            status.text = "Clash 未运行，无法确认检测流量经过代理。"
 +            return
 +        }
