@@ -28,6 +28,8 @@ jobs:
           echo "GitHub Actions runner allocated successfully."
           java -version
           gradle --version
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          adb version
           echo "Event: $GITHUB_EVENT_NAME"
           echo "Ref: $GITHUB_REF"
           echo "SHA: $GITHUB_SHA"
