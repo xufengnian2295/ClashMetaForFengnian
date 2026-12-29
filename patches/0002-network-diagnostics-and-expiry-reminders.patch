@@ -245,7 +245,7 @@ diff --git a/app/src/main/java/com/github/kr328/clash/MainActivity.kt b/app/src/
 +    private suspend fun checkSubscriptionExpiryReminder() {
 +        val profile = withProfile { queryActive() } ?: return
 +        if (!profile.imported || profile.expire <= 0L) return
-+        val remaining = profile.expire * 1000L - System.currentTimeMillis()
++        val remaining = profile.expire - System.currentTimeMillis()
 +        if (remaining <= 0L) return
 +        val days = kotlin.math.ceil(remaining / 86400000.0).toInt()
 +        if (days !in listOf(7, 3, 1)) return
