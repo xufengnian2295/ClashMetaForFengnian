@@ -38,7 +38,7 @@ jobs:
           set -euo pipefail
           patch_file="../customization/patches/0001-show-remaining-subscription-traffic.patch"
           patch --verbose --dry-run -p1 < "$patch_file"
-          patch --verbose -p1 < "$patch_file"
+          patch --verbose --no-backup-if-mismatch -p1 < "$patch_file"
           git diff --check
 
       - name: Set up Java
