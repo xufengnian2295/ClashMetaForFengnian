@@ -238,7 +238,7 @@ diff --git a/app/src/main/java/com/github/kr328/clash/MainActivity.kt b/app/src/
                      }
                  }
 
-@@ -116,2 +118,26 @@ class MainActivity : BaseActivity<MainDesign>() {
+@@ -149,2 +149,26 @@ class MainActivity : BaseActivity<MainDesign>() {
          }
      }
 +
