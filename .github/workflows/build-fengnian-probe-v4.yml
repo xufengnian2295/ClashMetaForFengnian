@@ -106,3 +106,5 @@ jobs:
         run: echo "Built upstream revision: $UPSTREAM_SHA" >> "$GITHUB_STEP_SUMMARY"
 
 # Diagnostic rerun after synchronizing the default-branch workflow definition.
+
+# Trigger after default-branch registration.
