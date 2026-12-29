@@ -82,6 +82,23 @@ Before coding, inspect the exact upstream networking abstractions and determine 
 - Network calls never contain subscription tokens, profile contents, or credentials.
 - Each result includes provider and timestamp.
 
-## Not yet implemented
+## Implementation status (2026-12-30)
 
-This document is an architecture proposal, not working code. The exact upstream proxy-aware HTTP API and a suitable DNS observation provider still need verification before implementation.
+An initial app-native implementation has been added in customization patch
+0002-network-diagnostics-and-expiry-reminders.patch:
+
+- A separate "网络诊断" entry is appended to the bottom of the existing main-page list.
+- The diagnostics activity requests https://ipinfo.io/json for public IP, country/region, ASN and network organization.
+- DNS testing uses the documented dnsleak.dev API: request single-use names, resolve them through Android's resolver while the app's VpnService is active, then fetch the observed resolver report.
+- The activity refuses to start unless Clash is running and the app is configured for VpnService mode.
+- Subscription expiry reminders are checked on MainActivity startup for 7, 3 and 1 days remaining. The per-profile/per-threshold "今日不再提醒" choice is stored by local calendar date.
+
+This is a first implementation, not yet accepted as release-ready. The patch must pass the APK build, then be installed and tested on a real Android device. In particular, verify that app-process DNS lookups are observed through the active VPN path on the user's Android version, and verify the ASN/ISP fields returned by the chosen IP metadata service. If either path cannot be confirmed, label it as unknown rather than silently reporting a direct-path result.
+
+## Remaining work
+
+- Add a result timestamp and explicit VPN-path indicator to the diagnostics page.
+- Improve IPv4/IPv6 handling and retry behavior for DNS test rate limits / temporary 503 responses.
+- Confirm that groups[].members parsing matches live API payloads.
+- Validate reminder timing against real subscription expiry values and timezone changes.
+- Device count remains blocked on a documented provider API. Do not infer online devices from local tunnel connections or subscription limits.
