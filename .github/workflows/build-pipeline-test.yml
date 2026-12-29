@@ -1,0 +1,24 @@
+name: Fengnian Build Pipeline Test
+
+on:
+  push:
+    branches:
+      - fengnian-dev
+    paths:
+      - ".github/workflows/build-pipeline-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Runner allocation test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Print environment
+        run: |
+          echo "Pipeline test passed."
+          echo "Runner: $RUNNER_NAME"
+          echo "OS: $RUNNER_OS"
