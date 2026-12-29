@@ -80,3 +80,16 @@ Our repository contains `.github/workflows/build-fengnian.yml`. It checks out th
 3. Add a compact remaining-traffic display only if it improves on the existing used/total display.
 4. Add GitHub Actions build workflow and verify an APK artifact.
 5. Research DNS/IP diagnostics providers and panel APIs before selecting integrations.
+
+
+## First customization patch: remaining subscription traffic
+
+Added `patches/0001-show-remaining-subscription-traffic.patch` on `fengnian-dev`.
+
+- Reuses the upstream `Profile` fields already populated from Mihomo's `subscription-userinfo` response: `upload`, `download`, and `total`.
+- Adds a localized remaining-traffic line to the profile card: `max(0, total - upload - download)`.
+- Hides the line when no valid subscription total is available.
+- Does not add another network request, persist credentials, or infer subscription/device data.
+- This is a source patch only. It has not yet been applied by a successful CI build or verified on a device.
+
+The workflow now pins upstream revision `1ab81ff2d57b75358ce18c8eaa179afbbf6428fc` so future builds do not silently drift with upstream main.
