@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - main
       - fengnian-dev
     paths:
       - ".github/workflows/build-fengnian-probe-v9.yml"
