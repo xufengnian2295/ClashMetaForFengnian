@@ -49,7 +49,7 @@ Important behavior:
 
 No mature, clearly reusable Android-native module has yet been verified. A DNS leak test is not equivalent to reading Android's configured DNS server. The test must issue controlled DNS queries through the active VPN path and compare observed resolvers with expected tunnel/provider behavior. It must disclose that public test services can observe the test query.
 
-Candidate public test service to evaluate: https://www.dnsleaktest.com/ (website/service, not yet verified as an embeddable API).
+Candidate public test service to evaluate: https://www.dnsleaktest.com/ (website/service, not yet verified as an embeddable API). A Termux-oriented open-source tool exists at https://github.com/code3-dev/dnsleak-termux, but it is a command-line wrapper around another project and is not yet a suitable Android in-app component.
 
 ## Public egress IP and geolocation
 
@@ -61,7 +61,11 @@ Optional. Do not label an IP simply "clean" or "dirty". If implemented, show pro
 
 ## Device count
 
-A client cannot infer the number of devices using the same subscription from its own local connections. This requires a provider-side API or panel integration. Registered device slots and currently online devices are different metrics. Research provider panels (e.g. Xboard and other common panels) and only add adapters for documented APIs.
+A client cannot infer the number of devices using the same subscription from its own local connections. This requires a provider-side API or panel integration. Registered device slots and currently online devices are different metrics.
+
+A public Xboard API reference lists user-authenticated endpoints including `/api/v1/user/stat/getOnline`, `/api/v1/user/getSubscribe`, and `/api/v1/user/getActiveSession`. This is a promising integration candidate, but the reference is a community-maintained document derived from an upstream issue, not a guarantee that a particular provider runs Xboard or exposes the same API/version. Before implementing, identify the user's panel and verify the exact response schema and auth flow. Do not treat login sessions as currently connected VPN devices without confirming semantics.
+
+Reference: https://github.com/imrelax/Xboard-API-Documentation
 
 ## Build and delivery
 
