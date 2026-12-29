@@ -26,3 +26,5 @@ jobs:
         run: |
           test -f customization/.github/workflows/build-fengnian.yml
           echo "Checkout succeeded."
+
+# Registered on default branch; trigger checkout probe.
