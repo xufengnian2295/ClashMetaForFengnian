@@ -1,0 +1,288 @@
+diff --git a/app/src/main/java/com/github/kr328/clash/NetworkDiagnosticsActivity.kt b/app/src/main/java/com/github/kr328/clash/NetworkDiagnosticsActivity.kt
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/app/src/main/java/com/github/kr328/clash/NetworkDiagnosticsActivity.kt
+@@ -0,0 +1,222 @@
++package com.github.kr328.clash
++
++import android.graphics.Typeface
++import android.os.Bundle
++import android.view.Gravity
++import android.widget.Button
++import android.widget.LinearLayout
++import android.widget.ScrollView
++import android.widget.TextView
++import androidx.appcompat.app.AppCompatActivity
++import com.github.kr328.clash.remote.Remote
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.cancel
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
++import org.json.JSONObject
++import java.net.InetAddress
++import java.net.URL
++import javax.net.ssl.HttpsURLConnection
++
++class NetworkDiagnosticsActivity : AppCompatActivity() {
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
++    private lateinit var status: TextView
++    private lateinit var ipResult: TextView
++    private lateinit var dnsResult: TextView
++    private lateinit var runButton: Button
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        title = "网络诊断"
++
++        val root = LinearLayout(this).apply {
++            orientation = LinearLayout.VERTICAL
++            setPadding(dp(20), dp(16), dp(20), dp(24))
++        }
++        val scroll = ScrollView(this).apply { addView(root) }
++        setContentView(scroll)
++
++        root.addView(TextView(this).apply {
++            text = "网络诊断"
++            textSize = 22f
++            setTypeface(null, Typeface.BOLD)
++        })
++        status = textView("检测会通过当前 Clash VPN 网络发起。请保持代理运行。")
++        root.addView(status)
++
++        root.addView(sectionTitle("公网出口 IP"))
++        ipResult = textView("尚未检测")
++        root.addView(ipResult)
++
++        root.addView(sectionTitle("DNS 解析路径"))
++        dnsResult = textView("尚未检测")
++        root.addView(dnsResult)
++
++        runButton = Button(this).apply {
++            text = "开始检测"
++            setOnClickListener { runDiagnostics() }
++        }
++        root.addView(runButton)
++
++        if (!Remote.broadcasts.clashRunning) {
++            status.text = "请先启动 Clash，并确认当前使用 VPN 模式，再开始检测。"
++            runButton.isEnabled = false
++        }
++    }
++
++    private fun runDiagnostics() {
++        if (!Remote.broadcasts.clashRunning) {
++            status.text = "Clash 未运行，无法确认检测流量经过代理。"
++            return
++        }
++        runButton.isEnabled = false
++        status.text = "正在通过当前 VPN 检测……"
++        ipResult.text = "查询中……"
++        dnsResult.text = "查询中……"
++        scope.launch {
++            val ip = withContext(Dispatchers.IO) { runCatching { queryPublicIp() }.getOrElse { "查询失败：${it.message}" } }
++            ipResult.text = ip
++            val dns = withContext(Dispatchers.IO) { runCatching { queryDnsResolvers() }.getOrElse { "检测失败：${it.message}" } }
++            dnsResult.text = dns
++            status.text = "检测完成。结果由外部服务提供，可能受网络策略和 DNS 缓存影响。"
++            runButton.isEnabled = true
++        }
++    }
++
++    private fun queryPublicIp(): String {
++        val json = getJson("https://ipinfo.io/json")
++        val ip = json.optString("ip", "未知")
++        val city = json.optString("city", "")
++        val region = json.optString("region", "")
++        val country = json.optString("country", "")
++        val org = json.optString("org", "未知")
++        val match = Regex("^(AS[0-9]+)\\s*(.*)$").find(org)
++        val asn = match?.groupValues?.get(1) ?: "未提供"
++        val isp = match?.groupValues?.get(2)?.ifBlank { org } ?: org
++        return listOf(
++            "公网 IP：$ip",
++            "国家/地区：${listOf(country, region, city).filter { it.isNotBlank() }.joinToString(" ")}",
++            "ASN：$asn",
++            "运营商/网络组织：$isp",
++            "数据来源：ipinfo.io"
++        ).joinToString("\n")
++    }
++
++    private fun queryDnsResolvers(): String {
++        val created = getJson("https://dnsleak.dev/api/new")
++        val testId = created.getString("testId")
++        val hostnames = created.getJSONArray("hostnames")
++        var resolved = 0
++        for (i in 0 until hostnames.length()) {
++            val host = hostnames.getString(i)
++            try {
++                // These unique names force fresh recursive lookups. DNS requests made by
++                // this app are routed by Android through the active VpnService tunnel.
++                InetAddress.getAllByName(host)
++                resolved++
++            } catch (_: Exception) {
++                // NXDOMAIN / no matching address is expected for some single-use probes.
++            }
++        }
++        Thread.sleep(1200)
++        val report = getJson("https://dnsleak.dev/api/result/$testId")
++        val verdict = report.optJSONObject("verdict") ?: JSONObject()
++        val lines = mutableListOf(
++            "检测结论：${when (verdict.optString("status")) {
++                "no_leak" -> "未观察到 DNS 分流"
++                "split" -> "发现 DNS 解析器分流"
++                "inconclusive" -> "无法判定（不能视为通过）"
++                else -> verdict.optString("status", "未知")
++            }}",
++            "有效查询数：${report.optInt("lookups")} / ${hostnames.length()}",
++            verdict.optString("detail", "")
++        )
++        val groups = report.optJSONArray("groups")
++        if (groups != null) {
++            for (i in 0 until groups.length()) {
++                val group = groups.optJSONObject(i) ?: continue
++                val members = group.optJSONArray("members")
++                val addresses = mutableListOf<String>()
++                if (members != null) {
++                    for (j in 0 until members.length()) {
++                        val member = members.optJSONObject(j) ?: continue
++                        addresses.add(member.optString("ip", member.toString()))
++                    }
++                }
++                lines.add("${group.optString("label", "DNS 解析器")}：${addresses.joinToString(", ")}")
++            }
++        }
++        lines.add("说明：随机测试域名及递归解析器地址会被 dnsleak.dev 观察到。")
++        return lines.filter { it.isNotBlank() }.joinToString("\n")
++    }
++
++    private fun getJson(address: String): JSONObject {
++        val connection = (URL(address).openConnection() as HttpsURLConnection).apply {
++            connectTimeout = 10000
++            readTimeout = 10000
++            requestMethod = "GET"
++            setRequestProperty("Accept", "application/json")
++            setRequestProperty("Cache-Control", "no-cache")
++        }
++        return try {
++            if (connection.responseCode !in 200..299)
++                throw IllegalStateException("HTTP ${connection.responseCode}")
++            JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
++        } finally {
++            connection.disconnect()
++        }
++    }
++
++    private fun sectionTitle(value: String) = TextView(this).apply {
++        text = value
++        textSize = 18f
++        setTypeface(null, Typeface.BOLD)
++        setPadding(0, dp(24), 0, dp(8))
++    }
++
++    private fun textView(value: String) = TextView(this).apply {
++        text = value
++        textSize = 14f
++        setPadding(0, dp(4), 0, dp(8))
++        gravity = Gravity.START
++    }
++
++    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
++
++    override fun onDestroy() {
++        scope.cancel()
++        super.onDestroy()
++    }
++}
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -91,6 +91,11 @@
+             android:label="@string/profiles" />
++        <activity
++            android:name=".NetworkDiagnosticsActivity"
++            android:configChanges="uiMode"
++            android:exported="false"
++            android:label="网络诊断" />
+         <activity
+             android:name=".NewProfileActivity"
+             android:configChanges="uiMode"
+diff --git a/design/src/main/java/com/github/kr328/clash/design/MainDesign.kt b/design/src/main/java/com/github/kr328/clash/design/MainDesign.kt
+--- a/design/src/main/java/com/github/kr328/clash/design/MainDesign.kt
++++ b/design/src/main/java/com/github/kr328/clash/design/MainDesign.kt
+@@ -20,6 +20,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
+         OpenHelp,
+         OpenAbout,
++        OpenNetworkDiagnostics,
+     }
+diff --git a/design/src/main/res/layout/design_main.xml b/design/src/main/res/layout/design_main.xml
+--- a/design/src/main/res/layout/design_main.xml
++++ b/design/src/main/res/layout/design_main.xml
+@@ -151,6 +151,14 @@
+                     app:icon="@drawable/ic_baseline_info"
+                     app:text="@string/about" />
++
++                <com.github.kr328.clash.design.view.LargeActionLabel
++                    android:layout_width="match_parent"
++                    android:layout_height="wrap_content"
++                    android:layout_marginVertical="@dimen/main_label_margin_vertical"
++                    android:onClick="@{() -> self.request(Request.OpenNetworkDiagnostics)}"
++                    app:icon="@drawable/ic_baseline_network_check"
++                    app:text="网络诊断" />
+             </LinearLayout>
+         </ScrollView>
+diff --git a/app/src/main/java/com/github/kr328/clash/MainActivity.kt b/app/src/main/java/com/github/kr328/clash/MainActivity.kt
+--- a/app/src/main/java/com/github/kr328/clash/MainActivity.kt
++++ b/app/src/main/java/com/github/kr328/clash/MainActivity.kt
+@@ -59,6 +59,8 @@ class MainActivity : BaseActivity<MainDesign>() {
+                         MainDesign.Request.OpenAbout ->
+                             design.showAbout(queryAppVersionName())
++                        MainDesign.Request.OpenNetworkDiagnostics ->
++                            startActivity(NetworkDiagnosticsActivity::class.intent)
+                     }
+                 }
+diff --git a/app/src/main/java/com/github/kr328/clash/MainActivity.kt b/app/src/main/java/com/github/kr328/clash/MainActivity.kt
+--- a/app/src/main/java/com/github/kr328/clash/MainActivity.kt
++++ b/app/src/main/java/com/github/kr328/clash/MainActivity.kt
+@@ -4,6 +4,7 @@ import android.content.pm.PackageManager
+ import android.os.Build
+ import android.os.Bundle
+ import android.os.PersistableBundle
++import androidx.appcompat.app.AlertDialog
+@@ -36,6 +37,7 @@ class MainActivity : BaseActivity<MainDesign>() {
+         setContentDesign(design)
+ 
+         design.fetch()
++        checkSubscriptionExpiryReminder()
+@@ -116,6 +118,37 @@ class MainActivity : BaseActivity<MainDesign>() {
+         }
+     }
++
++    private suspend fun checkSubscriptionExpiryReminder() {
++        val profile = withProfile { queryActive() } ?: return
++        if (!profile.imported || profile.expire <= 0L) return
++        val remaining = profile.expire * 1000L - System.currentTimeMillis()
++        if (remaining <= 0L) return
++        val days = kotlin.math.ceil(remaining / 86400000.0).toInt()
++        if (days !in listOf(7, 3, 1)) return
++
++        val today = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
++            .format(java.util.Date())
++        val key = "expiry_${profile.uuid}_${days}"
++        val preferences = getSharedPreferences("fengnian_expiry_reminders", MODE_PRIVATE)
++        if (preferences.getString(key, null) == today) return
++
++        withContext(Dispatchers.Main) {
++            AlertDialog.Builder(this@MainActivity)
++                .setTitle("订阅即将到期")
++                .setMessage("当前配置「${profile.name}」将在约 ${days} 天后到期。")
++                .setPositiveButton("关闭", null)
++                .setNeutralButton("今日不再提醒") { _, _ ->
++                    preferences.edit().putString(key, today).apply()
++                }
++                .show()
++        }
++    }
+ 
