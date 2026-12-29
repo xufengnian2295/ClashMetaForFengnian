@@ -238,7 +238,9 @@ diff --git a/app/src/main/java/com/github/kr328/clash/MainActivity.kt b/app/src/
                      }
                  }
 
-@@ -151,1 +151,25 @@ class MainActivity : BaseActivity<MainDesign>() {\n-    override fun onCreate(savedInstanceState: Bundle?) {\n+    private suspend fun checkSubscriptionExpiryReminder() {
+@@ -151,1 +151,25 @@ class MainActivity : BaseActivity<MainDesign>() {
+-    override fun onCreate(savedInstanceState: Bundle?) {
++    private suspend fun checkSubscriptionExpiryReminder() {
 +        val profile = withProfile { queryActive() } ?: return
 +        if (!profile.imported || profile.expire <= 0L) return
 +        val remaining = profile.expire - System.currentTimeMillis()
@@ -260,4 +262,5 @@ diff --git a/app/src/main/java/com/github/kr328/clash/MainActivity.kt b/app/src/
 +                }
 +                .show()
 +        }
-+    }\n+    override fun onCreate(savedInstanceState: Bundle?) {\n
++    }
++    override fun onCreate(savedInstanceState: Bundle?) {
