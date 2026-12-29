@@ -33,3 +33,6 @@
 - 订阅流量和到期信息只从客户端原有订阅拉取流程读取。
 - 对外 IP/DNS 检测应明确告知第三方服务会看到查询 IP/域名；不静默上传订阅内容。
 - 如果订阅链接曾被公开，应建议用户在机场个人中心重置链接；当前仓库没有保存该链接。
+## 2026-12-30 public-site cross-check
+
+The current public site at https://yfen.com.cn/zh_cn lists several plan cards with a quota of five simultaneous online devices. The linked official notification channel also publishes plan-specific concurrent-device caps, with different tiers showing different limits. These are **plan limits**, not a live count of devices currently using an account. The public pages do not document an authenticated endpoint for querying current online devices or registered device slots. Keep the in-app device-count row hidden until a supported API or user-provided non-secret panel documentation is available.
