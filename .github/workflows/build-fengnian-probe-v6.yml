@@ -1,0 +1,37 @@
+name: Build Fengnian APK Probe V6 - Source Checkout
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fengnian-dev
+    paths:
+      - ".github/workflows/build-fengnian-probe-v6.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout customization repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          path: customization
+
+      - name: Confirm checkout
+        run: |
+          test -f customization/.github/workflows/build-fengnian.yml
+          echo "Customization checkout succeeded."
+
+      - name: Checkout upstream source
+        run: |
+          git clone https://github.com/MetaCubeX/ClashMetaForAndroid.git upstream
+          cd upstream
+          git checkout 1ab81ff2d57b75358ce18c8eaa179afbbf6428fc
+          git submodule update --init --recursive --force
+          echo "UPSTREAM_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "Upstream checkout succeeded."
