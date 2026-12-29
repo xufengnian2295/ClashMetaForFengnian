@@ -1,0 +1,28 @@
+name: Build Fengnian APK Probe V5 - Checkout
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fengnian-dev
+    paths:
+      - ".github/workflows/build-fengnian-probe-v5.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout customization repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          path: customization
+
+      - name: Confirm checkout
+        run: |
+          test -f customization/.github/workflows/build-fengnian.yml
+          echo "Checkout succeeded."
