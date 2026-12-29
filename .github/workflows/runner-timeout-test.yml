@@ -18,3 +18,4 @@ jobs:
     steps:
       - name: Confirm timeout support
         run: echo "A 90-minute job can be scheduled."
+          echo "Timeout probe branch trigger."
