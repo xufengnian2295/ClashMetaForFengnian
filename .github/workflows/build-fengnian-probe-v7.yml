@@ -45,3 +45,5 @@ jobs:
           echo "Custom patch applied and verified."
 
 # Trigger V7 patch validation after fixing the unified diff.
+
+# Retry after adding the required final newline to the patch.
