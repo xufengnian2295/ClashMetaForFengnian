@@ -1,4 +1,4 @@
-name: Build Fengnian APK Probe V9 - First APK Build
+name: Build Fengnian APK Probe V9 - Diagnostics and Reminder Integration
 
 on:
   workflow_dispatch:
