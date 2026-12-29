@@ -227,6 +227,11 @@ diff --git a/design/src/main/res/layout/design_main.xml b/design/src/main/res/la
 diff --git a/app/src/main/java/com/github/kr328/clash/MainActivity.kt b/app/src/main/java/com/github/kr328/clash/MainActivity.kt
 --- a/app/src/main/java/com/github/kr328/clash/MainActivity.kt
 +++ b/app/src/main/java/com/github/kr328/clash/MainActivity.kt
+@@ -36,3 +37,4 @@ class MainActivity : BaseActivity<MainDesign>() {
+         setContentDesign(design)
+ 
+         design.fetch()
++        checkSubscriptionExpiryReminder()
 @@ -59,4 +59,6 @@ class MainActivity : BaseActivity<MainDesign>() {
                          MainDesign.Request.OpenAbout ->
                              design.showAbout(queryAppVersionName())
@@ -234,19 +239,7 @@ diff --git a/app/src/main/java/com/github/kr328/clash/MainActivity.kt b/app/src/
 +                            startActivity(NetworkDiagnosticsActivity::class.intent)
                      }
                  }
-diff --git a/app/src/main/java/com/github/kr328/clash/MainActivity.kt b/app/src/main/java/com/github/kr328/clash/MainActivity.kt
---- a/app/src/main/java/com/github/kr328/clash/MainActivity.kt
-+++ b/app/src/main/java/com/github/kr328/clash/MainActivity.kt
-@@ -4,3 +4,4 @@ import android.content.pm.PackageManager
- import android.os.Build
- import android.os.Bundle
- import android.os.PersistableBundle
-+import androidx.appcompat.app.AlertDialog
-@@ -36,3 +37,4 @@ class MainActivity : BaseActivity<MainDesign>() {
-         setContentDesign(design)
- 
-         design.fetch()
-+        checkSubscriptionExpiryReminder()
+
 @@ -116,2 +118,26 @@ class MainActivity : BaseActivity<MainDesign>() {
          }
      }
@@ -264,7 +257,7 @@ diff --git a/app/src/main/java/com/github/kr328/clash/MainActivity.kt b/app/src/
 +        val preferences = getSharedPreferences("fengnian_expiry_reminders", MODE_PRIVATE)
 +        if (preferences.getString(key, null) == today) return
 +        withContext(Dispatchers.Main) {
-+            AlertDialog.Builder(this@MainActivity)
++            androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
 +                .setTitle("订阅即将到期")
 +                .setMessage("当前配置「${profile.name}」将在约 ${days} 天后到期。")
 +                .setPositiveButton("关闭", null)
@@ -274,3 +267,4 @@ diff --git a/app/src/main/java/com/github/kr328/clash/MainActivity.kt b/app/src/
 +                .show()
 +        }
 +    }
+
