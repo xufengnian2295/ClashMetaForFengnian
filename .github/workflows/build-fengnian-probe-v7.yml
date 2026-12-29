@@ -43,3 +43,5 @@ jobs:
           grep -q '剩余 %s' design/src/main/res/values-zh/strings.xml
           git diff --check
           echo "Custom patch applied and verified."
+
+# Trigger V7 patch validation.
