@@ -35,3 +35,5 @@ jobs:
           git submodule update --init --recursive --force
           echo "UPSTREAM_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           echo "Upstream checkout succeeded."
+
+# Trigger source checkout probe.
