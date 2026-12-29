@@ -13,6 +13,13 @@ permissions:
   contents: read
 
 jobs:
+  runner-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify build workflow scheduling
+        run: echo "Build workflow runner probe succeeded."
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 90
