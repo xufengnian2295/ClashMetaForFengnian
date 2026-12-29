@@ -1,0 +1,82 @@
+name: Build Fengnian APK Probe V8 - Toolchain Setup
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fengnian-dev
+    paths:
+      - ".github/workflows/build-fengnian-probe-v8.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout customization repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          path: customization
+
+      - name: Checkout upstream source
+        run: |
+          git clone https://github.com/MetaCubeX/ClashMetaForAndroid.git upstream
+          cd upstream
+          git checkout 1ab81ff2d57b75358ce18c8eaa179afbbf6428fc
+          git submodule update --init --recursive --force
+          echo "UPSTREAM_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Apply project patches
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          patch_file="../customization/patches/0001-show-remaining-subscription-traffic.patch"
+          patch --verbose --dry-run -p1 < "$patch_file"
+          patch --verbose -p1 < "$patch_file"
+          git diff --check
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Set up MetaCubeX Go toolchain
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-download-base-url: "https://github.com/MetaCubeX/go/releases/download/build"
+          go-version: "1.26"
+
+      - name: Verify toolchains
+        run: |
+          set -euo pipefail
+          java -version
+          gradle --version
+          go version
+          test -d "$ANDROID_HOME"
+          echo "Java, Gradle, Go, and Android SDK are ready."
+
+      - name: Apply upstream Go patches
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          for patch_file in .github/patch/*.patch; do
+            [ -f "$patch_file" ] || continue
+            (cd "$(go env GOROOT)" && patch --verbose -p 1 < "$GITHUB_WORKSPACE/upstream/$patch_file")
+          done
+
+      - name: Update CA bundle
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ca-certificates
+          sudo update-ca-certificates
+          mkdir -p upstream/core/src/foss/golang/clash/component/ca
+          cp -f /etc/ssl/certs/ca-certificates.crt upstream/core/src/foss/golang/clash/component/ca/ca-certificates.crt
