@@ -25,6 +25,16 @@ jobs:
           java-version: "21"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
+      - name: Set up MetaCubeX Go toolchain
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-download-base-url: "https://github.com/MetaCubeX/go/releases/download/build"
+          go-version: "1.26"
+      - name: Verify MetaCubeX Go toolchain
+        run: |
+          go version
+          go env GOROOT GOPATH GOOS GOARCH
+          test "$(go env GOVERSION)" = "go1.26"
       - name: Confirm preinstalled Android SDK availability
         run: |
           echo "GitHub Actions runner allocated successfully."
