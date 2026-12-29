@@ -23,7 +23,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Confirm runner and Java setup
+      - name: Confirm runner, checkout, and Java setup
         run: |
           echo "GitHub Actions runner allocated successfully."
           java -version
