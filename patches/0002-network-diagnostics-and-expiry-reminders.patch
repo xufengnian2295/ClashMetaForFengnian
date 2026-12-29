@@ -227,9 +227,7 @@ diff --git a/design/src/main/res/layout/design_main.xml b/design/src/main/res/la
 diff --git a/app/src/main/java/com/github/kr328/clash/MainActivity.kt b/app/src/main/java/com/github/kr328/clash/MainActivity.kt
 --- a/app/src/main/java/com/github/kr328/clash/MainActivity.kt
 +++ b/app/src/main/java/com/github/kr328/clash/MainActivity.kt
-@@ -36,3 +37,4 @@ class MainActivity : BaseActivity<MainDesign>() {
-         setContentDesign(design)
- 
+@@ -38,1 +38,2 @@
          design.fetch()
 +        checkSubscriptionExpiryReminder()
 @@ -59,4 +59,6 @@ class MainActivity : BaseActivity<MainDesign>() {
