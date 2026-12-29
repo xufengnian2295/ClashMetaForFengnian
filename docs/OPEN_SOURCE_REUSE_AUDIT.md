@@ -111,3 +111,5 @@ The workflow now pins upstream revision `1ab81ff2d57b75358ce18c8eaa179afbbf6428f
 - Added `.github/workflows/build-scheduling-probe-v2.yml` with two minimal jobs and a 90-minute build-shaped job to isolate job-count/timeout behavior. Its run must be checked before drawing a conclusion.
 - The corrected MetaCubeX Go 1.26 smoke run `52508231459` completed successfully.
 - No APK artifact has been produced. Keep the remaining-traffic patch marked as unbuilt and unverified.
+
+- Follow-up result: `build-scheduling-probe-v2` run `52508813726` completed successfully with both jobs (`runner-probe` and `build`) scheduled and passing. Its second job used the same `ubuntu-latest` runner and `timeout-minutes: 90`. Therefore, multiple jobs and the 90-minute timeout are not the cause. The unresolved difference is now narrowed to content/configuration unique to the formal workflow, not basic scheduling or job count.
