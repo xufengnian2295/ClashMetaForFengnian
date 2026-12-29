@@ -2,7 +2,7 @@ diff --git a/app/src/main/java/com/github/kr328/clash/NetworkDiagnosticsActivity
 new file mode 100644
 --- /dev/null
 +++ b/app/src/main/java/com/github/kr328/clash/NetworkDiagnosticsActivity.kt
-@@ -0,0 +1,182 @@
+@@ -0,0 +1,185 @@
 +package com.github.kr328.clash
 +
 +import android.graphics.Typeface
