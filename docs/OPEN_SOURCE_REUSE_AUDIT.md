@@ -2,48 +2,75 @@
 
 Updated: 2026-12-29
 
-## 1. Subscription traffic and expiry
+## Upstream baseline
 
-### Existing protocol
-Clash-compatible subscription servers commonly return the HTTP response header:
+- Upstream: https://github.com/MetaCubeX/ClashMetaForAndroid
+- Default branch: `main`
+- License: GPL-3.0
+- This project should track upstream rather than copy an old fork wholesale.
 
-`subscription-userinfo: upload=<bytes>; download=<bytes>; total=<bytes>; expire=<unix-seconds>`
+### Subscription usage and expiry: already implemented upstream
 
-Remaining quota is `max(total - upload - download, 0)`. Expiry is a Unix timestamp in seconds; zero/missing values must be treated as unknown/unlimited rather than a real date.
+The current upstream source already carries subscription metadata from the Mihomo fetch layer into the Android profile model and profile card. We do **not** need to port the old C0dece parser/UI implementation.
 
-### Candidate implementation
+Verified upstream files:
+- `core/src/main/golang/native/config/fetch.go`
+  - Reads `subscription-userinfo` and `profile-update-interval` from the same HTTP response used to fetch the profile.
+  - Uses Mihomo's `provider.NewSubscriptionInfo` parser.
+  - Reports `SubscriptionInfo` through the existing fetch-status channel.
+  - Parses update interval with whitespace/error handling and a 15-minute minimum.
+- `core/src/main/java/com/github/kr328/clash/core/model/FetchStatus.kt`
+  - Carries nullable upload/download/total/expire/update-interval fields.
+- `service/src/main/java/com/github/kr328/clash/service/ProfileProcessor.kt`
+  - Persists subscription metadata on profile import and refresh.
+- `service/src/main/java/com/github/kr328/clash/service/data/Imported.kt`
+  - Stores upload/download/total/expire in the existing Room entity.
+- `service/src/main/java/com/github/kr328/clash/service/model/Profile.kt`
+  - Exposes upload/download/total/expire to the UI.
+- `design/src/main/java/com/github/kr328/clash/design/adapter/ProfileAdapter.kt`
+- `design/src/main/res/layout/adapter_profile.xml`
+  - Displays used traffic / total, expiry date, and a usage progress bar on the profile card.
+
+Important behavior:
+- The metadata is obtained from the original profile fetch response; no extra subscription download is needed.
+- Remaining quota should be displayed as `max(total - upload - download, 0)` if we add an explicit remaining-traffic label.
+- Missing/zero values should remain unknown/hidden, not be formatted as a real expiry date or zero quota.
+- The current UI already displays used traffic / total and expiry. The next practical improvement is to inspect the exact formatter semantics and decide whether an explicit remaining amount adds value, rather than duplicating existing information.
+
+### C0dece fork: useful reference, not a code donor for this feature
+
 - Repository: https://github.com/C0dece/ClashMetaForAndroid
-- Relevant files:
-  - `service/src/main/java/com/github/kr328/clash/service/ProfileProcessor.kt`
-  - `service/src/main/java/com/github/kr328/clash/service/ProfileReceiver.kt`
-  - `design/src/main/java/com/github/kr328/clash/design/MainDesign.kt`
-  - `design/src/main/res/layout/design_main.xml`
-- The fork parses subscription-userinfo and persists upload/download/total/expire metadata; it also uses `profile-update-interval`.
-- It is GPL-3.0 like upstream, but it is substantially diverged (compare reported 16 commits ahead / 50 behind). Do not merge wholesale. Port the smallest coherent changes after comparing against the current upstream source.
-- Parser hardening needed before reuse: trim keys, tolerate field order/whitespace/missing fields, avoid unchecked array indexing, handle malformed/overflow values, distinguish unknown from zero, and avoid a second unbounded subscription download solely to read headers.
+- Its README advertises subscription-userinfo display, profile update interval, unchanged-config update suppression, and quick mode switching.
+- Its current `ProfileProcessor.kt` makes a second HTTP request after fetching a profile, parses the header with unchecked `split("=")` indexing, and manually converts numeric values.
+- Current upstream has since implemented a cleaner fetch-status path, so do not port the fork's old parser or its diverged ProfileProcessor.
+- The fork remains useful as a source of ideas for unrelated UX changes, but compare each change against current upstream before reuse.
 
-## 2. DNS leak diagnostics
+## DNS leak diagnostics
 
 No mature, clearly reusable Android-native module has yet been verified. A DNS leak test is not equivalent to reading Android's configured DNS server. The test must issue controlled DNS queries through the active VPN path and compare observed resolvers with expected tunnel/provider behavior. It must disclose that public test services can observe the test query.
 
 Candidate public test service to evaluate: https://www.dnsleaktest.com/ (website/service, not yet verified as an embeddable API).
 
-## 3. Public egress IP and geolocation
+## Public egress IP and geolocation
 
 Implement as a diagnostic request made through the active VPN network, not through an accidentally bypassing direct socket. Evaluate established IP lookup APIs and their terms, rate limits, privacy policy, and response stability before choosing a provider. Show IP, country/region, ASN/ISP, and lookup timestamp with source attribution.
 
-## 4. IP reputation
+## IP reputation
 
 Optional. Do not label an IP simply "clean" or "dirty". If implemented, show provider-specific risk signals (abuse reports, proxy/VPN/datacenter classification, reputation score), source, timestamp, and uncertainty. Prefer a user-configurable provider/API key over silently sending user IPs to multiple third parties.
 
-## 5. Device count
+## Device count
 
 A client cannot infer the number of devices using the same subscription from its own local connections. This requires a provider-side API or panel integration. Registered device slots and currently online devices are different metrics. Research provider panels (e.g. Xboard and other common panels) and only add adapters for documented APIs.
 
+## Build and delivery
+
+The upstream README documents a Gradle build using OpenJDK 11, Android SDK, CMake, Go, initialized Git submodules, and `./gradlew app:assembleAlphaRelease`. The upstream repository includes build automation. Our repository is currently a customization workspace, not yet a complete source mirror; do not describe it as buildable until source checkout/submodules and a successful CI artifact are verified.
+
 ## Next engineering steps
 
-1. Fetch current upstream source and establish a reproducible build.
-2. Compare the C0dece changes against upstream and port subscription metadata parsing/display minimally.
-3. Add parser unit tests and UI formatting tests.
+1. Establish a reproducible upstream checkout/build path for this repository.
+2. Confirm how the existing profile card formats traffic and expiry on the user's installed version.
+3. Add a compact remaining-traffic display only if it improves on the existing used/total display.
 4. Add GitHub Actions build workflow and verify an APK artifact.
 5. Research DNS/IP diagnostics providers and panel APIs before selecting integrations.
