@@ -23,15 +23,31 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Confirm runner and Java setup
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+      - name: Set up MetaCubeX Go toolchain
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-download-base-url: "https://github.com/MetaCubeX/go/releases/download/build"
+          go-version: "1.26"
+      - name: Verify MetaCubeX Go toolchain
+        run: |
+          go version
+          go env GOROOT GOPATH GOOS GOARCH
+          go env GOVERSION | grep -Eq "^go1\\.26([.]|$)"
+      - name: Confirm preinstalled Android SDK availability
         run: |
           echo "GitHub Actions runner allocated successfully."
           java -version
           gradle --version
           echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -name sdkmanager -type f | head
-          adb version
+          echo "Installed Android SDK directories:"
+          ls -la "$ANDROID_HOME"
+          echo "SDK manager candidates:"
+          find "$ANDROID_HOME/cmdline-tools" -maxdepth 5 -name sdkmanager -type f -print 2>/dev/null || true
+          echo "Platform tools:"
+          ls -la "$ANDROID_HOME/platform-tools" 2>/dev/null || true
+          echo "SDK environment inspection complete."
           echo "Event: $GITHUB_EVENT_NAME"
           echo "Ref: $GITHUB_REF"
           echo "SHA: $GITHUB_SHA"
