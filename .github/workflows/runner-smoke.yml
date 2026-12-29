@@ -25,14 +25,14 @@ jobs:
           java-version: "21"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-      - name: Confirm runner, checkout, Java, Gradle, and Android SDK setup
+      - name: Confirm preinstalled Android SDK availability
         run: |
           echo "GitHub Actions runner allocated successfully."
           java -version
           gradle --version
           echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" || find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -name sdkmanager -type f | head
           adb version
           echo "Event: $GITHUB_EVENT_NAME"
           echo "Ref: $GITHUB_REF"
