@@ -34,7 +34,7 @@ jobs:
         run: |
           go version
           go env GOROOT GOPATH GOOS GOARCH
-          test "$(go env GOVERSION)" = "go1.26"
+          go env GOVERSION | grep -Eq "^go1\\.26([.]|$)"
       - name: Confirm preinstalled Android SDK availability
         run: |
           echo "GitHub Actions runner allocated successfully."
