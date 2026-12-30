@@ -1,33 +1,18 @@
 --- a/service/src/main/java/com/github/kr328/clash/service/ClashManager.kt
 +++ b/service/src/main/java/com/github/kr328/clash/service/ClashManager.kt
-@@ -192,7 +192,7 @@
-     }
-
-     companion object {
+@@ -195,2 +195,2 @@
 -        private const val IPV4_INFO_URL = "https://v4.api.ipinfo.io/json"
 -        private const val IPV6_INFO_URL = "https://v6.api.ipinfo.io/json"
 +        private const val IPV4_INFO_URL = "https://ipinfo.io/json"
 +        private const val IPV6_INFO_URL = "https://v6.ipinfo.io"
-     }
- }
 --- a/service/src/main/java/com/github/kr328/clash/service/clash/DnsLeakResponseParser.kt
 +++ b/service/src/main/java/com/github/kr328/clash/service/clash/DnsLeakResponseParser.kt
-@@ -106,7 +106,7 @@
-             remoteStatus == DnsLeakResult.Status.NoLeak && arrivalComplete ->
-                 DnsLeakResult.Status.NoLeak
-
+@@ -109 +109 @@
 -            remoteStatus == DnsLeakResult.Status.Split ->
 +            remoteStatus == DnsLeakResult.Status.Split && arrivalComplete ->
-                 DnsLeakResult.Status.Split
-
-             remoteStatus == DnsLeakResult.Status.Inconclusive || !arrivalComplete ->
 --- a/service/src/main/java/com/github/kr328/clash/service/clash/AndroidDnsLeakQuerier.kt
 +++ b/service/src/main/java/com/github/kr328/clash/service/clash/AndroidDnsLeakQuerier.kt
-@@ -57,7 +57,12 @@
-             val callback = object : DnsResolver.Callback<List<InetAddress>> {
-                 override fun onAnswer(addresses: List<InetAddress>, rcode: Int) {
-                     if (continuation.isActive) {
-                         continuation.resume(
+@@ -61 +61,6 @@
 -                            DnsQueryOutcome(hostname, type, true)
 +                            DnsQueryOutcome(
 +                                hostname,
@@ -35,15 +20,9 @@
 +                                rcode == 0,
 +                                if (rcode == 0) null else "DNS query returned RCODE $rcode"
 +                            )
-                         )
-                     }
-                 }
 --- a/app/src/test/java/com/github/kr328/clash/service/clash/DnsLeakResponseParserTest.kt
 +++ b/app/src/test/java/com/github/kr328/clash/service/clash/DnsLeakResponseParserTest.kt
-@@ -80,6 +80,28 @@
-     }
-
-     @Test
+@@ -82,0 +83,22 @@
 +    fun splitVerdictWithZeroAuthoritativeLookupsIsInconclusive() {
 +        val result = DnsLeakResponseParser.parseResult(
 +            """{"lookups":0,"incomplete":false,"verdict":{"status":"split","detail":"split"}}""",
@@ -66,6 +45,3 @@
 +    }
 +
 +    @Test
-     fun incompleteArrivalCannotBecomeNoLeak() {
-         val body = """
-             {
