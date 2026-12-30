@@ -1,0 +1,54 @@
+--- a/service/src/main/java/com/github/kr328/clash/service/ClashManager.kt
++++ b/service/src/main/java/com/github/kr328/clash/service/ClashManager.kt
+@@ -192,7 +192,7 @@
+     }
+
+     companion object {
+-        private const val IPV4_INFO_URL = "https://v4.api.ipinfo.io/json"
+-        private const val IPV6_INFO_URL = "https://v6.api.ipinfo.io/json"
++        private const val IPV4_INFO_URL = "https://ipinfo.io/json"
++        private const val IPV6_INFO_URL = "https://v6.ipinfo.io/json"
+     }
+ }
+--- a/service/src/main/java/com/github/kr328/clash/service/clash/DnsLeakResponseParser.kt
++++ b/service/src/main/java/com/github/kr328/clash/service/clash/DnsLeakResponseParser.kt
+@@ -106,7 +106,7 @@
+             remoteStatus == DnsLeakResult.Status.NoLeak && arrivalComplete ->
+                 DnsLeakResult.Status.NoLeak
+
+-            remoteStatus == DnsLeakResult.Status.Split ->
++            remoteStatus == DnsLeakResult.Status.Split && arrivalComplete ->
+                 DnsLeakResult.Status.Split
+
+             remoteStatus == DnsLeakResult.Status.Inconclusive || !arrivalComplete ->
+--- a/app/src/test/java/com/github/kr328/clash/service/clash/DnsLeakResponseParserTest.kt
++++ b/app/src/test/java/com/github/kr328/clash/service/clash/DnsLeakResponseParserTest.kt
+@@ -80,6 +80,28 @@
+     }
+
+     @Test
++    fun splitVerdictWithZeroAuthoritativeLookupsIsInconclusive() {
++        val result = DnsLeakResponseParser.parseResult(
++            """{"lookups":0,"incomplete":false,"verdict":{"status":"split","detail":"split"}}""",
++            "id", 12, 12, 0L, 1
++        )
++
++        assertEquals(DnsLeakResult.Status.Inconclusive, result.status)
++        assertEquals(0, result.lookups)
++        assertTrue(result.detail.orEmpty().contains("权威服务器回复不完整"))
++    }
++
++    @Test
++    fun splitVerdictWithIncompleteServerResultIsInconclusive() {
++        val result = DnsLeakResponseParser.parseResult(
++            """{"lookups":12,"incomplete":true,"verdict":{"status":"split","detail":"split"}}""",
++            "id", 12, 12, 0L, 1
++        )
++
++        assertEquals(DnsLeakResult.Status.Inconclusive, result.status)
++    }
++
++    @Test
+     fun incompleteArrivalCannotBecomeNoLeak() {
+         val body = """
+             {
