@@ -801,3 +801,18 @@ diff --git a/service/src/main/java/com/github/kr328/clash/service/clash/module/C
                  Clash.load(service.importedDir.resolve(active.uuid.toString())).await()
  
                  val remove = SelectionDao().querySelections(active.uuid)
+diff --git a/service/src/main/java/com/github/kr328/clash/service/StatusProvider.kt b/service/src/main/java/com/github/kr328/clash/service/StatusProvider.kt
+--- a/service/src/main/java/com/github/kr328/clash/service/StatusProvider.kt
++++ b/service/src/main/java/com/github/kr328/clash/service/StatusProvider.kt
+@@ -71,7 +71,8 @@
+         var serviceRunning: Boolean = false
+             set(value) {
+                 field = value
+-
++                currentProfile = null
++                tunRunning = false
+                 shouldStartClashOnBoot = value
+             }
+ 
+     }
+ }
