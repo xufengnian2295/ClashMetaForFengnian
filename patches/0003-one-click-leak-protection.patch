@@ -85,7 +85,7 @@ diff --git a/app/src/main/java/com/github/kr328/clash/NetworkDiagnosticsActivity
              }
          }
      }
-@@ -29,54 +79,295 @@
+@@ -29,54 +79,300 @@
      private fun startDetection() {
          detectionJob?.cancel()
          detectionJob = launch {
@@ -343,7 +343,10 @@ diff --git a/app/src/main/java/com/github/kr328/clash/NetworkDiagnosticsActivity
 +            }
 +            page.renderProtectionState(true)
 +            page.setProtectionBusy(false)
-+            showProtectionFailure("${e.message ?: e.javaClass.simpleName}\n\n已尝试恢复加固状态。")
++            showProtectionFailure(
++                "${e.message ?: e.javaClass.simpleName}\n\n已尝试恢复加固状态。",
++                retryRestore = true
++            )
 +        }
 +    }
 +
@@ -419,13 +422,15 @@ diff --git a/app/src/main/java/com/github/kr328/clash/NetworkDiagnosticsActivity
 +        }
 +    }
 +
-+    private fun showProtectionFailure(message: String) {
++    private fun showProtectionFailure(message: String, retryRestore: Boolean = false) {
 +        MaterialAlertDialogBuilder(this)
 +            .setTitle(DesignR.string.leak_protection_failure_title)
 +            .setMessage(message)
 +            .setNegativeButton(DesignR.string.leak_protection_close, null)
 +            .setPositiveButton(DesignR.string.leak_protection_retry) { _, _ ->
-+                protectionJob = launch { enableProtection() }
++                protectionJob = launch {
++                    if (retryRestore) restoreProtection() else enableProtection()
++                }
 +            }
 +            .show()
      }
