@@ -21,6 +21,23 @@
                  DnsLeakResult.Status.Split
 
              remoteStatus == DnsLeakResult.Status.Inconclusive || !arrivalComplete ->
+--- a/service/src/main/java/com/github/kr328/clash/service/clash/AndroidDnsLeakQuerier.kt
++++ b/service/src/main/java/com/github/kr328/clash/service/clash/AndroidDnsLeakQuerier.kt
+@@ -57,7 +57,12 @@
+             val callback = object : DnsResolver.Callback<List<InetAddress>> {
+                 override fun onAnswer(addresses: List<InetAddress>, rcode: Int) {
+                     if (continuation.isActive) {
+                         continuation.resume(
+-                            DnsQueryOutcome(hostname, type, true)
++                            DnsQueryOutcome(
++                                hostname,
++                                type,
++                                rcode == 0,
++                                if (rcode == 0) null else "DNS query returned RCODE $rcode"
++                            )
+                         )
+                     }
+                 }
 --- a/app/src/test/java/com/github/kr328/clash/service/clash/DnsLeakResponseParserTest.kt
 +++ b/app/src/test/java/com/github/kr328/clash/service/clash/DnsLeakResponseParserTest.kt
 @@ -80,6 +80,28 @@
