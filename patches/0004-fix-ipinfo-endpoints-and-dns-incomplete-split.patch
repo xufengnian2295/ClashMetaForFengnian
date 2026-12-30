@@ -7,7 +7,7 @@
 -        private const val IPV4_INFO_URL = "https://v4.api.ipinfo.io/json"
 -        private const val IPV6_INFO_URL = "https://v6.api.ipinfo.io/json"
 +        private const val IPV4_INFO_URL = "https://ipinfo.io/json"
-+        private const val IPV6_INFO_URL = "https://v6.ipinfo.io/json"
++        private const val IPV6_INFO_URL = "https://v6.ipinfo.io"
      }
  }
 --- a/service/src/main/java/com/github/kr328/clash/service/clash/DnsLeakResponseParser.kt
