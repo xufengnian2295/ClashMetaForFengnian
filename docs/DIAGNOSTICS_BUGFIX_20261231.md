@@ -6,7 +6,7 @@
 
 1. 将 IPv4 / IPv6 出口信息请求切换到 IPinfo 仍维护的 legacy JSON 接口：
    - IPv4: `https://ipinfo.io/json`
-   - IPv6: `https://v6.ipinfo.io/json`
+   - IPv6: `https://v6.ipinfo.io`
    原先把新版专用域名 `v4.api.ipinfo.io` / `v6.api.ipinfo.io` 与旧版 `/json` 路径组合，导致 404。新 API 的路径结构不同；新版 Lite / Lookup 接口还要求 token。当前 App 没有配置 IPinfo token，因此这里选择官方仍维护、支持 tokenless 的 legacy API。
 
 2. 修复 DNS split 结果的完整性校验：
