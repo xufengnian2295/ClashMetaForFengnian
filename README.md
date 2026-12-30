@@ -26,3 +26,8 @@ The upstream Android application is licensed under GPL-3.0. This project must pr
 ## Status
 
 Initial repository bootstrap. No custom APK has been built or released yet.
+
+## Recent implementation work
+
+- `patches/0003-one-click-leak-protection.patch`: one-tap VPN/TUN and DNS hardening, persisted settings, service restart, automatic re-check, and rollback.
+- Implementation notes and validation limits: [docs/ONE_CLICK_LEAK_PROTECTION_IMPLEMENTATION.md](docs/ONE_CLICK_LEAK_PROTECTION_IMPLEMENTATION.md).
