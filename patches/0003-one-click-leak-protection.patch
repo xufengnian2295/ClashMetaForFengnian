@@ -1,0 +1,803 @@
+diff --git a/app/src/main/java/com/github/kr328/clash/NetworkDiagnosticsActivity.kt b/app/src/main/java/com/github/kr328/clash/NetworkDiagnosticsActivity.kt
+--- a/app/src/main/java/com/github/kr328/clash/NetworkDiagnosticsActivity.kt
++++ b/app/src/main/java/com/github/kr328/clash/NetworkDiagnosticsActivity.kt
+@@ -1,27 +1,77 @@
+ package com.github.kr328.clash
+ 
++import android.net.VpnService
++import androidx.activity.result.contract.ActivityResultContracts
+ import com.github.kr328.clash.core.model.DnsLeakResult
+ import com.github.kr328.clash.core.model.PublicIpInfo
+ import com.github.kr328.clash.design.NetworkDiagnosticsDesign
++import com.github.kr328.clash.remote.StatusClient
++import com.github.kr328.clash.service.store.ServiceStore
++import com.github.kr328.clash.util.startClashService
++import com.github.kr328.clash.util.stopClashService
+ import com.github.kr328.clash.util.withClash
++import com.github.kr328.clash.util.withProfile
++import com.google.android.material.dialog.MaterialAlertDialogBuilder
+ import kotlinx.coroutines.CancellationException
+ import kotlinx.coroutines.Job
++import kotlinx.coroutines.async
++import kotlinx.coroutines.cancelAndJoin
+ import kotlinx.coroutines.coroutineScope
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.launch
++import kotlinx.coroutines.withTimeout
++import kotlinx.coroutines.NonCancellable
++import kotlinx.coroutines.withContext
++import kotlinx.coroutines.selects.select
++import com.github.kr328.clash.design.R as DesignR
+ 
+ class NetworkDiagnosticsActivity : BaseActivity<NetworkDiagnosticsDesign>() {
++    private val serviceStore by lazy { ServiceStore(this) }
+     private var detectionJob: Job? = null
++    private var protectionJob: Job? = null
++
++    private data class ProtectionSnapshot(
++        val enableVpn: Boolean,
++        val dnsHijacking: Boolean,
++        val allowIpv6: Boolean,
++        val leakProtectionEnabled: Boolean,
++        val wasRunning: Boolean,
++    )
++
++    private data class DetectionResults(
++        val ipv4: PublicIpInfo,
++        val ipv6: PublicIpInfo,
++        val dns: DnsLeakResult,
++    ) {
++        fun isVerified(): Boolean =
++            ipv4.success &&
++                (dns.status == DnsLeakResult.Status.NoLeak || dns.status == DnsLeakResult.Status.Split)
++    }
+ 
+     override suspend fun main() {
+-        val design = NetworkDiagnosticsDesign(this)
+-        setContentDesign(design)
+-
++        val page = NetworkDiagnosticsDesign(this)
++        setContentDesign(page)
++        page.renderProtectionState(serviceStore.leakProtectionEnabled)
+         startDetection()
+ 
+         while (true) {
+-            val request = design.requests.receive()
+-            when (request) {
+-                NetworkDiagnosticsDesign.Request.Retry -> startDetection()
++            select<Unit> {
++                page.requests.onReceive { request ->
++                    when (request) {
++                        NetworkDiagnosticsDesign.Request.Retry -> startDetection()
++                        NetworkDiagnosticsDesign.Request.EnableProtection -> showEnableConfirmation()
++                        NetworkDiagnosticsDesign.Request.RestoreProtection -> showRestoreConfirmation()
++                    }
++                }
++                events.onReceive { event ->
++                    when (event) {
++                        Event.ClashStart, Event.ClashStop, Event.ProfileLoaded, Event.ServiceRecreated -> {
++                            page.renderProtectionState(serviceStore.leakProtectionEnabled)
++                        }
++                        else -> Unit
++                    }
++                }
+             }
+         }
+     }
+@@ -29,54 +79,295 @@
+     private fun startDetection() {
+         detectionJob?.cancel()
+         detectionJob = launch {
+-            val currentDesign = design ?: return@launch
+-            currentDesign.setLoading()
+-
+-            coroutineScope {
+-                launch {
+-                    val result = runCatching {
+-                        withClash { diagnosticPublicIp(PublicIpInfo.Family.IPv4) }
+-                    }.getOrElse {
+-                        if (it is CancellationException) throw it
+-                        PublicIpInfo(
+-                            family = PublicIpInfo.Family.IPv4,
+-                            success = false,
+-                            detectedAtEpochMillis = System.currentTimeMillis(),
+-                            error = it.message ?: it.javaClass.simpleName
+-                        )
+-                    }
+-                    currentDesign.renderIpv4(result)
+-                }
+-
+-                launch {
+-                    val result = runCatching {
+-                        withClash { diagnosticPublicIp(PublicIpInfo.Family.IPv6) }
+-                    }.getOrElse {
+-                        if (it is CancellationException) throw it
+-                        PublicIpInfo(
+-                            family = PublicIpInfo.Family.IPv6,
+-                            success = false,
+-                            detectedAtEpochMillis = System.currentTimeMillis(),
+-                            error = it.message ?: it.javaClass.simpleName
+-                        )
+-                    }
+-                    currentDesign.renderIpv6(result)
+-                }
+-
+-                launch {
+-                    val result = runCatching {
+-                        withClash { diagnosticDnsLeak() }
+-                    }.getOrElse {
+-                        if (it is CancellationException) throw it
+-                        DnsLeakResult(
+-                            status = DnsLeakResult.Status.Failed,
+-                            detectedAtEpochMillis = System.currentTimeMillis(),
+-                            error = it.message ?: it.javaClass.simpleName
+-                        )
+-                    }
+-                    currentDesign.renderDns(result)
+-                }
+-            }
+-        }
++            runDetectionAndRender()
++        }
++    }
++
++    private suspend fun runDetectionAndRender(): DetectionResults {
++        val page = design ?: throw IllegalStateException("诊断页面已关闭")
++        page.setLoading()
++
++        val results = coroutineScope {
++            val ipv4 = async { detectIp(PublicIpInfo.Family.IPv4) }
++            val ipv6 = async { detectIp(PublicIpInfo.Family.IPv6) }
++            val dns = async { detectDns() }
++            DetectionResults(ipv4.await(), ipv6.await(), dns.await())
++        }
++
++        page.renderIpv4(results.ipv4)
++        page.renderIpv6(results.ipv6)
++        page.renderDns(results.dns)
++        return results
++    }
++
++    private suspend fun detectIp(family: PublicIpInfo.Family): PublicIpInfo {
++        return runCatching {
++            withClash { diagnosticPublicIp(family) }
++        }.getOrElse {
++            if (it is CancellationException) throw it
++            PublicIpInfo(
++                family = family,
++                success = false,
++                detectedAtEpochMillis = System.currentTimeMillis(),
++                error = it.message ?: it.javaClass.simpleName
++            )
++        }
++    }
++
++    private suspend fun detectDns(): DnsLeakResult {
++        return runCatching {
++            withClash { diagnosticDnsLeak() }
++        }.getOrElse {
++            if (it is CancellationException) throw it
++            DnsLeakResult(
++                status = DnsLeakResult.Status.Failed,
++                detectedAtEpochMillis = System.currentTimeMillis(),
++                error = it.message ?: it.javaClass.simpleName
++            )
++        }
++    }
++
++    private fun showEnableConfirmation() {
++        if (protectionJob?.isActive == true) return
++        MaterialAlertDialogBuilder(this)
++            .setTitle(DesignR.string.leak_protection_confirm_title)
++            .setMessage(DesignR.string.leak_protection_confirm_message)
++            .setNegativeButton(DesignR.string.leak_protection_close, null)
++            .setPositiveButton(DesignR.string.leak_protection_enable) { _, _ ->
++                protectionJob = launch { enableProtection() }
++            }
++            .show()
++    }
++
++    private fun showRestoreConfirmation() {
++        if (protectionJob?.isActive == true) return
++        MaterialAlertDialogBuilder(this)
++            .setTitle(DesignR.string.leak_protection_restore_confirm_title)
++            .setMessage(DesignR.string.leak_protection_restore_confirm_message)
++            .setNegativeButton(DesignR.string.leak_protection_close, null)
++            .setPositiveButton(DesignR.string.leak_protection_restore) { _, _ ->
++                protectionJob = launch { restoreProtection() }
++            }
++            .show()
++    }
++
++    private suspend fun enableProtection() {
++        val page = design ?: return
++        page.setProtectionBusy(true, getString(DesignR.string.leak_protection_step_permission))
++        detectionJob?.cancelAndJoin()
++
++        var snapshot: ProtectionSnapshot? = null
++        try {
++            val activeProfile = withProfile { queryActive() }
++            if (activeProfile == null || !activeProfile.imported) {
++                throw IllegalStateException(getString(DesignR.string.leak_protection_no_profile))
++            }
++
++            val vpnRequest = VpnService.prepare(this)
++            if (vpnRequest != null) {
++                val result = startActivityForResult(
++                    ActivityResultContracts.StartActivityForResult(),
++                    vpnRequest
++                )
++                if (result.resultCode != RESULT_OK) {
++                    throw IllegalStateException(getString(DesignR.string.leak_protection_vpn_denied))
++                }
++            }
++
++            snapshot = ProtectionSnapshot(
++                enableVpn = uiStore.enableVpn,
++                dnsHijacking = serviceStore.dnsHijacking,
++                allowIpv6 = serviceStore.allowIpv6,
++                leakProtectionEnabled = serviceStore.leakProtectionEnabled,
++                wasRunning = clashRunning,
++            )
++            if (!serviceStore.leakProtectionBackupValid) {
++                saveBackup(snapshot)
++            }
++
++            page.setProtectionBusy(true, getString(DesignR.string.leak_protection_step_config))
++            uiStore.enableVpn = true
++            serviceStore.dnsHijacking = true
++            serviceStore.allowIpv6 = true
++            serviceStore.leakProtectionEnabled = true
++
++            page.setProtectionBusy(true, getString(DesignR.string.leak_protection_step_restart))
++            restartNetworkService(expectTun = true)
++
++            page.setProtectionBusy(true, getString(DesignR.string.leak_protection_step_detection))
++            val results = runDetectionAndRender()
++            if (!results.isVerified()) {
++                val details = buildString {
++                    if (!results.ipv4.success) append("IPv4: ${results.ipv4.error ?: "检测失败"}\n")
++                    if (!results.ipv6.success) append("IPv6 未能确认出口（TUN 已接管 IPv6 路由，当前代理可能不支持 IPv6）：${results.ipv6.error ?: "检测失败"}\n")
++                    if (results.dns.status != DnsLeakResult.Status.NoLeak &&
++                        results.dns.status != DnsLeakResult.Status.Split
++                    ) append("DNS: ${results.dns.error ?: results.dns.status.name}")
++                }.trim()
++                throw IllegalStateException(details.ifBlank { "网络检测未能给出完整结论" })
++            }
++
++            page.renderProtectionState(true)
++            page.setProtectionBusy(false)
++            val successMessage = getString(
++                if (results.ipv6.success) DesignR.string.leak_protection_success
++                else DesignR.string.leak_protection_success_ipv6_unverified
++            )
++            page.setProtectionStatus(
++                if (results.ipv6.success) successMessage
++                else "$successMessage\n${results.ipv6.error.orEmpty()}"
++            )
++        } catch (e: CancellationException) {
++            if (snapshot != null) {
++                withContext(NonCancellable) { rollbackEnable(snapshot) }
++            }
++            throw e
++        } catch (e: Exception) {
++            val rollbackError = snapshot?.let { runCatching { rollbackEnable(it) }.exceptionOrNull() }
++            page.renderProtectionState(false)
++            page.setProtectionBusy(false)
++            page.setProtectionStatus(getString(DesignR.string.leak_protection_partial))
++            val message = buildString {
++                append(e.message ?: e.javaClass.simpleName)
++                rollbackError?.let { append("\n\n恢复原设置时也发生错误：${it.message}") }
++            }
++            showProtectionFailure(message)
++        }
++    }
++
++    private suspend fun restoreProtection() {
++        val page = design ?: return
++        if (!serviceStore.leakProtectionBackupValid) {
++            page.renderProtectionState(false)
++            return
++        }
++
++        page.setProtectionBusy(true, getString(DesignR.string.leak_protection_step_config))
++        detectionJob?.cancelAndJoin()
++        val current = ProtectionSnapshot(
++            enableVpn = uiStore.enableVpn,
++            dnsHijacking = serviceStore.dnsHijacking,
++            allowIpv6 = serviceStore.allowIpv6,
++            leakProtectionEnabled = serviceStore.leakProtectionEnabled,
++            wasRunning = clashRunning,
++        )
++        val original = loadBackup()
++
++        try {
++            serviceStore.leakProtectionEnabled = false
++            uiStore.enableVpn = original.enableVpn
++            serviceStore.dnsHijacking = original.dnsHijacking
++            serviceStore.allowIpv6 = original.allowIpv6
++
++            if (current.wasRunning) {
++                page.setProtectionBusy(true, getString(DesignR.string.leak_protection_step_restart))
++                restartNetworkService(expectTun = original.enableVpn)
++            }
++
++            serviceStore.leakProtectionBackupValid = false
++            page.renderProtectionState(false)
++            page.setProtectionBusy(false)
++            page.setProtectionStatus(getString(DesignR.string.leak_protection_restore_success))
++            startDetection()
++        } catch (e: CancellationException) {
++            withContext(NonCancellable) {
++                runCatching {
++                    restoreSnapshot(current, keepBackup = true)
++                    if (current.wasRunning) restartNetworkService(expectTun = current.enableVpn)
++                }
++            }
++            throw e
++        } catch (e: Exception) {
++            runCatching {
++                restoreSnapshot(current, keepBackup = true)
++                if (current.wasRunning) restartNetworkService(expectTun = current.enableVpn)
++            }
++            page.renderProtectionState(true)
++            page.setProtectionBusy(false)
++            showProtectionFailure("${e.message ?: e.javaClass.simpleName}\n\n已尝试恢复加固状态。")
++        }
++    }
++
++    private fun saveBackup(snapshot: ProtectionSnapshot) {
++        serviceStore.leakProtectionPreviousEnableVpn = snapshot.enableVpn
++        serviceStore.leakProtectionPreviousDnsHijacking = snapshot.dnsHijacking
++        serviceStore.leakProtectionPreviousAllowIpv6 = snapshot.allowIpv6
++        serviceStore.leakProtectionBackupValid = true
++    }
++
++    private fun loadBackup(): ProtectionSnapshot = ProtectionSnapshot(
++        enableVpn = serviceStore.leakProtectionPreviousEnableVpn,
++        dnsHijacking = serviceStore.leakProtectionPreviousDnsHijacking,
++        allowIpv6 = serviceStore.leakProtectionPreviousAllowIpv6,
++        leakProtectionEnabled = false,
++        wasRunning = false,
++    )
++
++    private suspend fun rollbackEnable(snapshot: ProtectionSnapshot) {
++        restoreSnapshot(snapshot, keepBackup = false)
++        if (snapshot.wasRunning) {
++            restartNetworkService(expectTun = snapshot.enableVpn)
++        } else if (clashRunning) {
++            stopClashService()
++            waitUntilStopped()
++        }
++    }
++
++    private suspend fun restoreSnapshot(snapshot: ProtectionSnapshot, keepBackup: Boolean) {
++        serviceStore.leakProtectionEnabled = snapshot.leakProtectionEnabled
++        uiStore.enableVpn = snapshot.enableVpn
++        serviceStore.dnsHijacking = snapshot.dnsHijacking
++        serviceStore.allowIpv6 = snapshot.allowIpv6
++        if (!keepBackup) serviceStore.leakProtectionBackupValid = false
++    }
++
++    private suspend fun restartNetworkService(expectTun: Boolean) {
++        if (clashRunning) {
++            stopClashService()
++            waitUntilStopped()
++        }
++
++        val vpnRequest = startClashService()
++        if (vpnRequest != null) {
++            val result = startActivityForResult(
++                ActivityResultContracts.StartActivityForResult(),
++                vpnRequest
++            )
++            if (result.resultCode != RESULT_OK) {
++                throw IllegalStateException(getString(DesignR.string.leak_protection_vpn_denied))
++            }
++            val retryRequest = startClashService()
++            if (retryRequest != null) {
++                throw IllegalStateException(getString(DesignR.string.leak_protection_vpn_denied))
++            }
++        }
++
++        withTimeout(25_000L) {
++            while (true) {
++                val profileLoaded = withContext(Dispatchers.IO) {
++                    !StatusClient(this@NetworkDiagnosticsActivity).currentProfile().isNullOrBlank()
++                }
++                val tunReady = if (expectTun) withClash { isTunEstablished() } else true
++                if (profileLoaded && tunReady) return@withTimeout
++                delay(250L)
++            }
++        }
++    }
++
++    private suspend fun waitUntilStopped() {
++        withTimeout(15_000L) {
++            while (clashRunning) delay(100L)
++        }
++    }
++
++    private fun showProtectionFailure(message: String) {
++        MaterialAlertDialogBuilder(this)
++            .setTitle(DesignR.string.leak_protection_failure_title)
++            .setMessage(message)
++            .setNegativeButton(DesignR.string.leak_protection_close, null)
++            .setPositiveButton(DesignR.string.leak_protection_retry) { _, _ ->
++                protectionJob = launch { enableProtection() }
++            }
++            .show()
+     }
+ }
+diff --git a/core/src/main/cpp/main.c b/core/src/main/cpp/main.c
+--- a/core/src/main/cpp/main.c
++++ b/core/src/main/cpp/main.c
+@@ -366,6 +366,14 @@
+     scoped_string _name = get_string(name);
+ 
+     updateProvider(_completable, _type, _name);
++}
++
++JNIEXPORT void JNICALL
++Java_com_github_kr328_clash_core_bridge_Bridge_nativeSetDnsLeakProtectionEnabled(JNIEnv *env, jobject thiz,
++                                                                                   jboolean enabled) {
++    TRACE_METHOD();
++
++    setDnsLeakProtectionEnabled((int) enabled);
+ }
+ 
+ JNIEXPORT jstring JNICALL
+diff --git a/core/src/main/golang/native/config.go b/core/src/main/golang/native/config.go
+--- a/core/src/main/golang/native/config.go
++++ b/core/src/main/golang/native/config.go
+@@ -47,6 +47,11 @@
+ 
+ 		runtime.GC()
+ 	}(C.GoString(path))
++}
++
++//export setDnsLeakProtectionEnabled
++func setDnsLeakProtectionEnabled(enabled C.int) {
++	config.SetDnsLeakProtectionEnabled(enabled != 0)
+ }
+ 
+ //export readOverride
+diff --git a/core/src/main/golang/native/config/defaults.go b/core/src/main/golang/native/config/defaults.go
+--- a/core/src/main/golang/native/config/defaults.go
++++ b/core/src/main/golang/native/config/defaults.go
+@@ -1,7 +1,10 @@
+ package config
+ 
++import "sync/atomic"
++
+ var (
+-	defaultNameServers = []string{
++	dnsLeakProtectionEnabled atomic.Bool
++	defaultNameServers       = []string{
+ 		"223.5.5.5",
+ 		"119.29.29.29",
+ 		"8.8.4.4",
+@@ -59,3 +62,13 @@
+ 	}
+ 	defaultFakeIPRange = "28.0.0.0/8"
+ )
++
++// SetDnsLeakProtectionEnabled controls whether Android-specific DNS hardening
++// is applied while processing profiles.
++func SetDnsLeakProtectionEnabled(enabled bool) {
++	dnsLeakProtectionEnabled.Store(enabled)
++}
++
++func isDnsLeakProtectionEnabled() bool {
++	return dnsLeakProtectionEnabled.Load()
++}
+diff --git a/core/src/main/golang/native/config/process.go b/core/src/main/golang/native/config/process.go
+--- a/core/src/main/golang/native/config/process.go
++++ b/core/src/main/golang/native/config/process.go
+@@ -78,7 +78,9 @@
+ 		cfg.ClashForAndroid.AppendSystemDNS = true
+ 	}
+ 
+-	hardenDnsLeakProtection(cfg)
++	if isDnsLeakProtectionEnabled() {
++		hardenDnsLeakProtection(cfg)
++	}
+ 
+ 	if cfg.ClashForAndroid.AppendSystemDNS {
+ 		cfg.DNS.NameServer = append(cfg.DNS.NameServer, "system://")
+diff --git a/core/src/main/golang/native/config/process_test.go b/core/src/main/golang/native/config/process_test.go
+new file mode 100644
+--- /dev/null
++++ b/core/src/main/golang/native/config/process_test.go
+@@ -0,0 +1,56 @@
++package config
++
++import (
++	"reflect"
++	"testing"
++
++	mihomoConfig "github.com/metacubex/mihomo/config"
++)
++
++func TestPatchDnsPreservesOriginalWhenLeakProtectionDisabled(t *testing.T) {
++	SetDnsLeakProtectionEnabled(false)
++	cfg := mihomoConfig.DefaultRawConfig()
++	cfg.DNS.Enable = true
++	cfg.DNS.NameServer = []string{"https://resolver.example/dns-query"}
++	cfg.DNS.Fallback = []string{"9.9.9.9"}
++	cfg.ClashForAndroid.AppendSystemDNS = true
++
++	if err := patchDns(cfg, ""); err != nil {
++		t.Fatalf("patchDns: %v", err)
++	}
++	if !reflect.DeepEqual(cfg.DNS.NameServer, []string{"https://resolver.example/dns-query"}) {
++		t.Fatalf("nameserver unexpectedly changed: %#v", cfg.DNS.NameServer)
++	}
++	if !reflect.DeepEqual(cfg.DNS.Fallback, []string{"9.9.9.9"}) {
++		t.Fatalf("fallback unexpectedly changed: %#v", cfg.DNS.Fallback)
++	}
++	if !cfg.ClashForAndroid.AppendSystemDNS {
++		t.Fatal("append-system-dns was unexpectedly disabled")
++	}
++}
++
++func TestPatchDnsAppliesLeakProtectionWhenEnabled(t *testing.T) {
++	SetDnsLeakProtectionEnabled(true)
++	t.Cleanup(func() { SetDnsLeakProtectionEnabled(false) })
++	cfg := mihomoConfig.DefaultRawConfig()
++	cfg.DNS.Enable = true
++	cfg.DNS.NameServer = []string{"1.1.1.1"}
++	cfg.DNS.Fallback = []string{"8.8.8.8"}
++	cfg.ClashForAndroid.AppendSystemDNS = true
++
++	if err := patchDns(cfg, ""); err != nil {
++		t.Fatalf("patchDns: %v", err)
++	}
++	if !reflect.DeepEqual(cfg.DNS.NameServer, leakProofNameServers) {
++		t.Fatalf("nameserver not hardened: %#v", cfg.DNS.NameServer)
++	}
++	if !reflect.DeepEqual(cfg.DNS.Fallback, leakProofNameServers) {
++		t.Fatalf("fallback not hardened: %#v", cfg.DNS.Fallback)
++	}
++	if cfg.ClashForAndroid.AppendSystemDNS {
++		t.Fatal("system DNS must not be appended while hardening is enabled")
++	}
++	if !hasChinaDnsPolicy(cfg.DNS.NameServerPolicy) {
++		t.Fatal("expected geosite:cn nameserver policy")
++	}
++}
+diff --git a/core/src/main/java/com/github/kr328/clash/core/Clash.kt b/core/src/main/java/com/github/kr328/clash/core/Clash.kt
+--- a/core/src/main/java/com/github/kr328/clash/core/Clash.kt
++++ b/core/src/main/java/com/github/kr328/clash/core/Clash.kt
+@@ -194,6 +194,10 @@
+         }
+     }
+ 
++    fun setDnsLeakProtectionEnabled(enabled: Boolean) {
++        Bridge.nativeSetDnsLeakProtectionEnabled(enabled)
++    }
++
+     fun queryOverride(slot: OverrideSlot): ConfigurationOverride {
+         return try {
+             ConfigurationOverrideJson.decodeFromString(
+diff --git a/core/src/main/java/com/github/kr328/clash/core/bridge/Bridge.kt b/core/src/main/java/com/github/kr328/clash/core/bridge/Bridge.kt
+--- a/core/src/main/java/com/github/kr328/clash/core/bridge/Bridge.kt
++++ b/core/src/main/java/com/github/kr328/clash/core/bridge/Bridge.kt
+@@ -45,6 +45,7 @@
+         name: String
+     )
+ 
++    external fun nativeSetDnsLeakProtectionEnabled(enabled: Boolean)
+     external fun nativeReadOverride(slot: Int): String
+     external fun nativeWriteOverride(slot: Int, content: String)
+     external fun nativeClearOverride(slot: Int)
+diff --git a/design/src/main/java/com/github/kr328/clash/design/NetworkDiagnosticsDesign.kt b/design/src/main/java/com/github/kr328/clash/design/NetworkDiagnosticsDesign.kt
+--- a/design/src/main/java/com/github/kr328/clash/design/NetworkDiagnosticsDesign.kt
++++ b/design/src/main/java/com/github/kr328/clash/design/NetworkDiagnosticsDesign.kt
+@@ -16,6 +16,8 @@
+ 
+     enum class Request {
+         Retry,
++        EnableProtection,
++        RestoreProtection,
+     }
+ 
+     override val root: View = context.layoutInflater.inflate(
+@@ -32,10 +34,53 @@
+     private val dnsDetails = root.findViewById<TextView>(R.id.dnsDetails)
+     private val dnsResolvers = root.findViewById<TextView>(R.id.dnsResolvers)
+     private val dnsTime = root.findViewById<TextView>(R.id.dnsTime)
++    private val protectionStatus = root.findViewById<TextView>(R.id.protectionStatus)
++    private val protectionButton = root.findViewById<com.google.android.material.button.MaterialButton>(R.id.protectionButton)
++    private val restoreProtectionButton = root.findViewById<com.google.android.material.button.MaterialButton>(R.id.restoreProtectionButton)
+ 
+     init {
+         root.findViewById<View>(R.id.retryButton).setOnClickListener {
+             requests.trySend(Request.Retry)
++        }
++        protectionButton.setOnClickListener {
++            requests.trySend(Request.EnableProtection)
++        }
++        restoreProtectionButton.setOnClickListener {
++            requests.trySend(Request.RestoreProtection)
++        }
++    }
++
++    suspend fun renderProtectionState(enabled: Boolean) {
++        withContext(Dispatchers.Main) {
++            protectionButton.visibility = if (enabled) View.GONE else View.VISIBLE
++            restoreProtectionButton.visibility = if (enabled) View.VISIBLE else View.GONE
++            protectionStatus.visibility = if (enabled) View.VISIBLE else View.GONE
++            if (enabled) protectionStatus.setText(R.string.leak_protection_enabled)
++        }
++    }
++
++    suspend fun setProtectionBusy(busy: Boolean, message: String? = null) {
++        withContext(Dispatchers.Main) {
++            protectionButton.isEnabled = !busy
++            restoreProtectionButton.isEnabled = !busy
++            root.findViewById<View>(R.id.retryButton).isEnabled = !busy
++            if (busy) {
++                protectionButton.setText(R.string.leak_protection_running)
++                protectionStatus.visibility = View.VISIBLE
++                protectionStatus.text = message.orEmpty()
++            } else {
++                protectionButton.setText(R.string.leak_protection_enable)
++                protectionButton.isEnabled = true
++                restoreProtectionButton.isEnabled = true
++                root.findViewById<View>(R.id.retryButton).isEnabled = true
++            }
++        }
++    }
++
++    suspend fun setProtectionStatus(message: String, visible: Boolean = true) {
++        withContext(Dispatchers.Main) {
++            protectionStatus.text = message
++            protectionStatus.visibility = if (visible) View.VISIBLE else View.GONE
+         }
+     }
+ 
+@@ -139,7 +184,7 @@
+         val resId = when (status) {
+             DnsLeakResult.Status.Pending -> R.string.network_diagnostics_loading
+             DnsLeakResult.Status.NoLeak -> R.string.network_diagnostics_dns_no_leak
+-            DnsLeakResult.Status.Split -> R.string.network_diagnostics_dns_split
++            DnsLeakResult.Status.Split -> R.string.network_diagnostics_split_expected
+             DnsLeakResult.Status.Inconclusive -> R.string.network_diagnostics_dns_inconclusive
+             DnsLeakResult.Status.Unknown -> R.string.network_diagnostics_dns_unknown
+             DnsLeakResult.Status.Failed -> R.string.network_diagnostics_failed
+diff --git a/design/src/main/res/layout/design_network_diagnostics.xml b/design/src/main/res/layout/design_network_diagnostics.xml
+--- a/design/src/main/res/layout/design_network_diagnostics.xml
++++ b/design/src/main/res/layout/design_network_diagnostics.xml
+@@ -131,7 +131,31 @@
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+             android:layout_marginTop="16dp"
+-            android:layout_marginBottom="16dp"
++            android:layout_marginBottom="8dp"
+             android:text="@string/network_diagnostics_retry" />
++
++        <TextView
++            android:id="@+id/protectionStatus"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="4dp"
++            android:layout_marginBottom="8dp"
++            android:textAppearance="@style/TextAppearance.MaterialComponents.Body2"
++            android:visibility="gone" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/protectionButton"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layout_marginBottom="8dp"
++            android:text="@string/leak_protection_enable" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/restoreProtectionButton"
++            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:text="@string/leak_protection_restore"
++            android:visibility="gone" />
+     </LinearLayout>
+ </androidx.core.widget.NestedScrollView>
+diff --git a/design/src/main/res/values/strings.xml b/design/src/main/res/values/strings.xml
+--- a/design/src/main/res/values/strings.xml
++++ b/design/src/main/res/values/strings.xml
+@@ -399,4 +399,30 @@
+     <string name="subscription_expiry_message">This subscription will expire in %1$d day(s). Expiration time: %2$s.</string>
+     <string name="subscription_expiry_close">Close</string>
+     <string name="subscription_expiry_dismiss_today">Don\'t remind today</string>
++
++    <!-- One-tap DNS leak protection -->
++    <string name="network_diagnostics_split_expected">Split DNS detected. Domestic domains may intentionally use domestic resolvers; review the resolver details.</string>
++    <string name="leak_protection_enable">One-tap leak protection</string>
++    <string name="leak_protection_enabled">Leak protection is enabled</string>
++    <string name="leak_protection_running">Applying protection…</string>
++    <string name="leak_protection_restore">Restore previous settings</string>
++    <string name="leak_protection_disabled">Leak protection is off</string>
++    <string name="leak_protection_confirm_title">Enable leak protection?</string>
++    <string name="leak_protection_confirm_message">This enables Android VPN/TUN and DNS hijacking, uses encrypted DNS for non-CN domains while retaining domestic DNS for CN domains, and attempts to route IPv6 through the VPN. The network may briefly disconnect while the service restarts. Your subscriptions, nodes, rules, traffic, passwords and account data will not be changed. This does not guarantee protection against WebRTC, browser fingerprints, browser DoH or app-specific DNS.</string>
++    <string name="leak_protection_step_permission">Checking VPN permission…</string>
++    <string name="leak_protection_step_config">Applying TUN and DNS settings…</string>
++    <string name="leak_protection_step_restart">Restarting network service…</string>
++    <string name="leak_protection_step_tun">Waiting for VPN/TUN…</string>
++    <string name="leak_protection_step_detection">Running verification…</string>
++    <string name="leak_protection_success">Protection enabled and verification completed.</string>
++    <string name="leak_protection_success_ipv6_unverified">IPv6 egress could not be verified. IPv6 routes are still captured by TUN; the current proxy may not support IPv6.</string>
++    <string name="leak_protection_partial">Protection could not be fully verified. Settings were rolled back.</string>
++    <string name="leak_protection_failure_title">Leak protection was not completed</string>
++    <string name="leak_protection_vpn_denied">VPN permission was not granted.</string>
++    <string name="leak_protection_no_profile">Select and import a profile before enabling leak protection.</string>
++    <string name="leak_protection_restore_confirm_title">Restore previous network settings?</string>
++    <string name="leak_protection_restore_confirm_message">This turns off leak protection and restores the VPN, DNS hijacking and IPv6 settings saved before hardening. The network service will restart if it is currently running.</string>
++    <string name="leak_protection_restore_success">Previous settings restored.</string>
++    <string name="leak_protection_retry">Retry</string>
++    <string name="leak_protection_close">Close</string>
+ </resources>
+diff --git a/design/src/main/res/values-zh/strings.xml b/design/src/main/res/values-zh/strings.xml
+--- a/design/src/main/res/values-zh/strings.xml
++++ b/design/src/main/res/values-zh/strings.xml
+@@ -312,4 +312,30 @@
+     <string name="subscription_expiry_message">该订阅还剩 %1$d 天到期。到期时间：%2$s。</string>
+     <string name="subscription_expiry_close">关闭</string>
+     <string name="subscription_expiry_dismiss_today">今日不再提醒</string>
++
++    <!-- One-tap DNS leak protection -->
++    <string name="network_diagnostics_split_expected">检测到分流 DNS。国内域名可能按预期使用国内解析，请查看解析器详情。</string>
++    <string name="leak_protection_enable">一键防泄漏加固</string>
++    <string name="leak_protection_enabled">已开启防泄漏加固</string>
++    <string name="leak_protection_running">正在加固…</string>
++    <string name="leak_protection_restore">恢复加固前设置</string>
++    <string name="leak_protection_disabled">防泄漏加固已关闭</string>
++    <string name="leak_protection_confirm_title">开启防泄漏加固？</string>
++    <string name="leak_protection_confirm_message">这将开启 VPN/TUN 和 DNS 劫持，非 CN 域名使用加密 DNS，CN 域名保留国内解析，并尝试接管 IPv6。重启网络服务期间可能短暂断网。不会修改订阅、节点、规则、流量、密码或账号信息。此功能不能保证覆盖 WebRTC、浏览器指纹、浏览器自带 DoH 或 App 内置 DNS。</string>
++    <string name="leak_protection_step_permission">正在检查 VPN 授权…</string>
++    <string name="leak_protection_step_config">正在应用 TUN 和 DNS 设置…</string>
++    <string name="leak_protection_step_restart">正在重启网络服务…</string>
++    <string name="leak_protection_step_tun">正在等待 VPN/TUN 建立…</string>
++    <string name="leak_protection_step_detection">正在重新检测…</string>
++    <string name="leak_protection_success">加固完成，已重新检测。</string>
++    <string name="leak_protection_success_ipv6_unverified">IPv6 出口暂时无法验证。IPv6 路由仍由 TUN 接管，当前代理节点可能不支持 IPv6。</string>
++    <string name="leak_protection_partial">加固未完全完成，已恢复加固前设置。</string>
++    <string name="leak_protection_failure_title">防泄漏加固未完成</string>
++    <string name="leak_protection_vpn_denied">未获得 VPN 授权。</string>
++    <string name="leak_protection_no_profile">请先选择并导入一个配置文件，再开启防泄漏加固。</string>
++    <string name="leak_protection_restore_confirm_title">恢复加固前的网络设置？</string>
++    <string name="leak_protection_restore_confirm_message">这将关闭防泄漏加固，并恢复加固前保存的 VPN、DNS 劫持和 IPv6 设置。如果网络服务正在运行，将重新启动服务。</string>
++    <string name="leak_protection_restore_success">已恢复加固前设置。</string>
++    <string name="leak_protection_retry">重试</string>
++    <string name="leak_protection_close">关闭</string>
+ </resources>
+diff --git a/service/src/main/java/com/github/kr328/clash/service/ProfileProcessor.kt b/service/src/main/java/com/github/kr328/clash/service/ProfileProcessor.kt
+--- a/service/src/main/java/com/github/kr328/clash/service/ProfileProcessor.kt
++++ b/service/src/main/java/com/github/kr328/clash/service/ProfileProcessor.kt
+@@ -47,6 +47,7 @@
+                 }
+ 
+                 Clash.setAgeSecretKey(snapshot.ageSecretKey?.takeIf { it.isNotBlank() })
++                Clash.setDnsLeakProtectionEnabled(ServiceStore(context).leakProtectionEnabled)
+ 
+                 val force = snapshot.type != Profile.Type.File
+                 val subscriptionInfo = fetchProfile(context, snapshot.source, force, callback)
+@@ -112,6 +113,7 @@
+                 }
+ 
+                 Clash.setAgeSecretKey(snapshot.ageSecretKey?.takeIf { it.isNotBlank() })
++                Clash.setDnsLeakProtectionEnabled(ServiceStore(context).leakProtectionEnabled)
+ 
+                 val subscriptionInfo = fetchProfile(context, snapshot.source, true, callback)
+ 
+diff --git a/service/src/main/java/com/github/kr328/clash/service/clash/module/ConfigurationModule.kt b/service/src/main/java/com/github/kr328/clash/service/clash/module/ConfigurationModule.kt
+--- a/service/src/main/java/com/github/kr328/clash/service/clash/module/ConfigurationModule.kt
++++ b/service/src/main/java/com/github/kr328/clash/service/clash/module/ConfigurationModule.kt
+@@ -57,6 +57,7 @@
+ 
+                 Clash.setAgeSecretKey(active.ageSecretKey?.takeIf { it.isNotBlank() })
+ 
++                Clash.setDnsLeakProtectionEnabled(store.leakProtectionEnabled)
+                 Clash.load(service.importedDir.resolve(active.uuid.toString())).await()
+ 
+                 val remove = SelectionDao().querySelections(active.uuid)
